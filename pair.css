@@ -1,0 +1,13 @@
+.pairUi{box-sizing:border-box;color:#fafbf6;background:#10181e;border:1px solid #425560;border-radius:18px;width:min(520px,96vw);max-height:96dvh;padding:20px;margin:auto;overflow:auto;font:normal 16px/1.4 system-ui;text-align:center;z-index:100}
+.pairUi::backdrop{background:#050a10e0}
+.pairUi strong{font-size:21px;color:#e4ff89}
+.pairUi canvas,.pairUi video{position:static;inset:auto;display:block;margin:10px auto;width:min(100%,52dvh);height:auto;max-height:54dvh;object-fit:contain;border-radius:6px;transform:none}
+.pairUi [hidden]{display:none!important}
+.pairUi p{margin:9px auto;line-height:1.4;color:#cad4d7}
+.pairUi p[role]{font-size:14px}
+.pairUi>div{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.pairUi button{font:700 15px system-ui;color:white;background:#27323a;border:0;padding:12px 16px;border-radius:8px;cursor:pointer}
+.pairUi>div button:first-child:not(:only-child){background:#d2ff58;color:#10161a}
+.pairUi details{margin:12px auto 0;color:#dadfde;font-size:14px}
+.pairUi summary{cursor:pointer}
+.pairUi textarea{font-size:13px;width:95%;height:54px;display:block;margin:10px auto;padding:6px;background:#182128;color:white}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><title>Southpaw · Fight Night</title><link rel="stylesheet" href="./fight.css"><link rel="stylesheet" href="./recordings.css"><link rel="stylesheet" href="./pair.css"></head>
+<body data-mode="lobby">
+<canvas id="ring" aria-hidden="true"></canvas>
+<div id="vignette"></div><div id="glow"></div>
+<header>
+<div id="brand"><i></i>SOUTHPAW</div>
+<span id="connection" role="status">Loading game</span><div class="spacer"></div>
+<span id="rec" hidden></span><button id="stopMac" hidden>Stop camera</button>
+<button id="sound" title="Toggle sound effects">Effects</button>
+<button id="full" title="Full screen (F)">Full screen</button>
+<button id="pause" hidden>Pause</button>
+</header>
+<main id="lobby" class="panel">
+<div class="tag"><i></i> FREE SPARRING &nbsp; / &nbsp; 02</div>
+<h1>Fight <em>night</em></h1>
+<p class="blurb">Aim for the head, chest or body. Slip a punch and catch Rook on the counter.</p>
+<div class="settings">
+<label>Opponent<select id="difficulty"><option value="amateur">Rook · Easy</option><option value="club">Rook · Club</option><option value="pro">Rook · Pro</option></select></label>
+<label>Round<select id="duration"><option value="60">1 minute</option><option selected value="90">90 seconds</option><option value="180">3 minutes</option></select></label>
+</div>
+<div id="setup"><img id="qr" alt="Pair Pixel" hidden>
+<div><strong id="pairTitle">Camera setup</strong>
+<p id="pairHint">Keep your head, hands and waist in view. Leave room to move.</p>
+<details hidden><summary>Local connection</summary><a id="link"></a><small id="cert"></small></details></div></div>
+<div class="starts"><button class="primary" id="start" disabled>Use Pixel</button><button class="primary" id="mac" disabled>Use camera</button></div>
+<small id="privacy">Camera play records silent video and tracking on this device.</small>
+<p id="error" role="alert" hidden></p>
+<div class="row"><button id="keys">Play with keys</button><button id="how">How to play</button><button id="recordings" hidden>Recordings</button></div>
+<div id="best"></div>
+</main>
+<section id="hud" hidden>
+<div id="top">
+<div><div class="split"><b>YOU</b><span id="points"></span></div><div class="meter" id="you"><div id="health"></div></div><div class="fuel"><div id="energy"></div></div></div>
+<div id="clock"></div>
+<div><div class="split"><span id="count"></span><b>ROOK</b></div><div class="meter"><div id="him"></div></div><div class="fuel"><div id="tire"></div></div></div>
+</div>
+<div id="callout"><b id="streak"></b><span id="quick"></span>
+<div id="shotSpeed" hidden><small>Shot speed · extension</small><b id="leftSpeed"></b><b id="rightSpeed"></b></div></div>
+<div id="pop"></div><div id="recentShots" aria-label="Recent punches"></div><div id="contacts"></div><div id="framing" hidden></div>
+<div id="command"><div id="eyebrow"></div><div id="word"></div><div id="line"><div></div></div><p id="hint"></p></div>
+<div id="side"><div id="posebox"><canvas id="skeleton" width="240" height="180"></canvas></div><div id="hands"><div>L</div><div>R</div></div><small id="info"></small></div>
+</section>
+<section id="cal" hidden><div class="tag" id="phase">Find your stance</div><h2 id="instruction">Stand in view</h2><p id="detail"></p><div class="meter"><div id="fill"></div></div><img id="backupQr" hidden alt="Reconnect Pixel"><div class="row"><button id="exitCal">Back to corner</button><button id="newCode">Show QR</button></div></section>
+<section id="summary" class="panel" hidden>
+<div class="tag" id="outcome"></div><h1 id="verdict"></h1><div id="finalPoints"></div>
+<div id="stats"></div><details id="roundSpeed" hidden><summary id="speedSummary"></summary><p>Estimated extension time. Shorter means quicker. Compare similar punches with the same hand. Estimates can be off by several frames. Visible speed is the distance across the image from launch to extension, in shoulder widths per second. Partial estimates use the earlier motion samples. A straight punch toward the camera can look slow. Neither metric sets damage.</p><div id="speedList"></div></details><p id="coach"></p><small id="saved"></small>
+<button class="primary" id="rematch">Rematch <b>→</b></button>
+<div class="row"><button id="corner">Corner</button><button id="export">Export round</button><button id="review" hidden>Recordings</button></div>
+</section>
+<dialog id="help"><h2>Win the round</h2>
+<p><strong>Free sparring</strong> Throw either hand at any time. Aim at eye level for the head or lower for chest and body. Shots can miss or catch a glove or forearm. Body shots drain Rook’s stamina. Change levels when Rook braces.</p>
+<p><strong>Defense</strong> Hold your fists by your cheeks to block. Slip a straight by shifting your head sideways or duck as a hook comes in. A successful defense makes the next punch more powerful.</p>
+<p><strong>Stamina</strong> The thin bar below your health refills between punches. Taps, rushed shots and exhausted punches do no damage. To win, knock Rook out or take less damage as a percentage of health after dealing over 10%.</p>
+<p><strong>Setup</strong> Place the camera near chest height and face it with space to move. Keep your head, elbows and wrists in view. Start with easy shadowboxing. No gloves required. Pace counts detected punches over five seconds. Shot speed estimates how long each hand takes to extend. Lower times mean quicker extension. Quicker and slower compare recent shots with the same hand and style. This estimate can be off by several frames. It does not set damage. A camera cannot measure impact force.</p>
+<p><strong>Keys</strong> A / D punch. Hold C for chest or Shift for body. W guards and S ducks. Space pauses and F toggles full screen.</p>
+<small id="cameraHelp">Camera rounds are saved in this browser.</small>
+<div class="row"><button id="dismiss" class="primary">Got it</button><button id="last">Export last round</button></div></dialog>
+<dialog id="break"><div class="tag">Time out</div><h2>In your corner</h2><p>Catch your breath. The clock is stopped. <span id="pausedCam">Camera recording continues.</span></p>
+<button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="end">End round</button></div></dialog>
+<script type="module" src="./fight.js"></script></body></html>
