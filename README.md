@@ -6,9 +6,12 @@ Free sparring against Rook, with three difficulties and 60, 90 or 180 second rou
 
 ## Play
 
+* **[Live tutorial](https://raghavchandra123.github.io/southpaw/#tutorial)** uses either camera. Raise both fists, land a head shot and return to guard, try the same shot against a prepared defense, change levels, then counter a straight. Follow the target ring and live feedback. Pause to skip a step or recalibrate. Practice lasts up to three minutes and has its own recordings and results. It never changes your best score.
 * **Device camera** uses the camera on the computer running the game. Allow video, stand back until your head, hands and waist are in frame, then raise both fists near your cheeks.
 * **Use Pixel** pairs a phone on the same Wi-Fi. Scan the first QR with your phone camera and open the link in the browser. Click **Scan reply with Mac camera** and hold the phone screen up to the computer. You can also transfer both codes privately using the manual option. On the phone, tap **Start camera**. It defaults to the front camera. Leave that page visible. On the Mac, choose **Fight with Pixel**.
 * **Play with keys** works without a camera. Punch with A or D. Hold C for chest or Shift for body. Guard with W, duck with S and pause with Space.
+
+**Braced** means the punch landed for reduced damage. Rook can anticipate repeated targets, timing or same-hand runs. A series of low-intensity punches with little visible shoulder movement can also be braced. Look at the shot details for the reason. Vary your target, reset your guard, or slip and counter. You do not need a big windup. Camera estimates cannot measure physical force.
 
 For a projector, display the game from the computer. Keep your head, elbows and wrists visible and leave room to move. Use good lighting. The camera estimates the time to extend each hand. Compare similar punches. The on-screen latency estimate excludes the projector.
 

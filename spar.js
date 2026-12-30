@@ -227,6 +227,9 @@ export class Spar {
     Object.assign(shot,metrics)
     this.emit('recovery',{hand:e.hand,number:shot.number,landed:!shot.blocked&&!shot.missed,style:shot.style,...metrics})
   }
+  patternReason(zone){
+    return this.sameTarget>=5?'target':this.repeatedPairs>=4?'rhythm':null
+  }
   motion(e){
     if(this.done||!e||!sides.includes(e.hand))return
     const hand=e.hand,i=side(hand)
@@ -297,29 +300,33 @@ export class Spar {
     const forceful=Math.max(commitment*transfer,through)
     const decay=Math.exp(-Math.max(0,this.time-this.loadAt)/8000)
     let load=this.readLoad*decay
-    if(support!=null&&!tapped&&!rushed){
-      const energy=clamp((.86-forceful)/.26)
-      load+=energy-.76*clamp((forceful-.82)/.10)
-    }
-    // Lose confidence gradually if a camera loses the waist. A single bad
-    // sample cannot change damage. Remember a series of repeated attacks
-    // when the same side continues for several combinations.
+    // Ordinary jabs used to accumulate suspicion even at the maximum
+    // shoulder score. Require repeated low support AND low intensity.
+    // A varied, well supported shot immediately escapes that penalty.
     const observed=tracked&&Object.hasOwn(e,'drive')&&!rushed&&!tapped
+    const lowSupport=support!=null?Math.min(clamp((.55-support)/.25),clamp((.48-forceful)/.12)):0
     this.unseenRun*=decay
     if(observed){
-      if(support==null)this.unseenRun+=this.lastHand===hand?.85:.12
-      else if(forceful>=.83)this.unseenRun*=.55
+      if(support==null){
+        // Missing hips alone are not evidence of arm-only punching.
+        // Count consecutive same-hand combinations separately.
+        this.unseenRun=this.lastHand===hand?this.unseenRun+.85:0
+      }else{
+        this.unseenRun=0
+        load+=lowSupport-.85*(1-lowSupport)
+      }
     }
     this.readLoad=clamp(load,0,5)
     this.loadAt=this.time
-    const pressure=tracked?this.readLoad+.67*this.unseenRun:0
-    const predictable=pressure>1.65&&(support==null||forceful<.88)
-    const pattern=this.sameTarget>=5||this.repeatedPairs>=4
-    const read=pattern||predictable
+    const pressure=support==null?.67*this.unseenRun:this.readLoad
+    const predictable=observed&&pressure>2.05&&(support==null||lowSupport>.5)
+    const pattern=this.patternReason(zone)
+    const read=!!pattern||predictable
     const counter=liveCounter&&(!pattern||this.fromDodge||this.level==='amateur')
     const braced=read&&(!counter||predictable&&!this.fromDodge)&&!weak&&!missed
+    const braceReason=braced?(pattern||(support==null?'sameHand':'lowSupport')):null
     const coverScale=this.level==='pro'?.20:this.level==='club'?.32:.48
-    const learned=1-.86*clamp((pressure-1.65)/1.45)
+    const learned=1-.86*clamp((pressure-2.05)/1.05)
     const resistance=braced?Math.min(predictable?learned:1,pattern?coverScale:1):1
     const targetedSide=aimed&&Math.abs(point.x)>.19?+(point.x>0):i
     const protectedSide=contact?!!contact.blocked:this.opponentGuard[targetedSide]&&!body
@@ -356,7 +363,7 @@ export class Spar {
       lowCommitment&&'lowCommitment',rushed&&'rushed',tired&&'tired'].filter(Boolean)
     const decision={...atImpact(this),tracked,transfer,weakReasons,prepared,rhythm,liveCounter,
       counterBasis:byCapture?'capture':'decision',counterUntilMs:this.counterUntil,counterFromDodge:eligible&&this.fromDodge,counterMultiplier:counter?1.5:1,
-      sameTarget:this.sameTarget,repeatedPairs:this.repeatedPairs,readLoad:this.readLoad,unseenRun:this.unseenRun,predictable,read,resistance,
+      sameTarget:this.sameTarget,repeatedPairs:this.repeatedPairs,readLoad:this.readLoad,unseenRun:this.unseenRun,predictable,read,resistance,lowSupport,pressure,braceReason:blocked?null:braceReason,
       aimed,target,contactModel:contact?'provided':aimed?'bounds':'default',
       contactGuard:Array.isArray(contact?.guard)?[...contact.guard]:null,
       protectedSide,raised:!!raised,exhausted,breakGuard:!!breakGuard,
@@ -379,7 +386,7 @@ export class Spar {
         if(gap<350||missed)this.until=Math.min(this.until,this.time+455)
       }
     }
-    const shot={number:this.thrown,hand,style,strength,at:Math.round(this.time),blocked,weak,light:weak,tapped,tired,braced:braced&&!blocked,counter:counter&&!blocked,damage,zone,missed,
+    const shot={number:this.thrown,hand,style,strength,at:Math.round(this.time),blocked,weak,light:weak,tapped,tired,braced:braced&&!blocked,braceReason:blocked?null:braceReason,counter:counter&&!blocked,damage,zone,missed,
       aim:point,contact,commitment,speed,drive:e.drive??null,projection:e.projection??null,levelChange:e.drop??null,projectedPace:e.projectedPace??null,sampled:e.sampled,excursion:e.excursion,elbowTravel:e.elbowTravel,reach:e.reach,visibility:e.visibility,
       sampleDelay:e.sampleDelay,observations:e.observations,pitch:e.pitch,elbowSpreadMs:e.elbowSpreadMs,timing:e.timing,
       limit:e.limit,earlyResolution:e.earlyResolution,confidence:e.confidence,measuredAt:e.measuredAt}
@@ -458,6 +465,6 @@ export class Spar {
   }
   summary(){
     const {level,seed,seconds,won,reason,score,best,landed,blocked,thrown,attacks,defended,evades,slips,counters,hitsTaken,maxhp,hp,maxLives,lives,clean,mistakes,comboBest,guardBreaks,interrupts,staminaHits}=this
-    return {missed:this.missed,headHits:this.headHits,bodyHits:this.bodyHits,torsoHits:this.torsoHits,lightHits:this.lightHits,cleanHits:this.cleanHits,peakFive:this.peakFive,fatigueShots:this.fatigueShots,level,seed,seconds,won,reason,score,best,landed,blocked,thrown,attacks,defended,evades,slips,counters,hitsTaken,maxhp,hp,maxLives,lives,clean,mistakes,comboBest,guardBreaks,interrupts,staminaHits}
+    return {bracedHits:clean.filter(s=>s.braced).length,missed:this.missed,headHits:this.headHits,bodyHits:this.bodyHits,torsoHits:this.torsoHits,lightHits:this.lightHits,cleanHits:this.cleanHits,peakFive:this.peakFive,fatigueShots:this.fatigueShots,level,seed,seconds,won,reason,score,best,landed,blocked,thrown,attacks,defended,evades,slips,counters,hitsTaken,maxhp,hp,maxLives,lives,clean,mistakes,comboBest,guardBreaks,interrupts,staminaHits}
   }
 }

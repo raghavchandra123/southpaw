@@ -1,7 +1,8 @@
 import {counterLead,projectedWindow} from './counter-time.js'
 import {snapshot} from './map-log.js'
 import {RingHistory} from './ring-history.js'
-import {Spar,levels} from './spar.js'
+import {Spar,levels} from './spar.js?v=45'
+import {LiveLesson,reasons} from './tutorial.js?v=45'
 import {Hands,version} from './current.js'
 import {Shots,toRing} from './strikes.js'
 import {paintRing} from './arena.js'
@@ -46,7 +47,23 @@ let keyHeld=new Set(),swings=[]
 const age={hit:-1e6,hurt:-1e6,block:-1e6,punch:-1e6,miss:-1e6,evade:-1e6,covered:-1e6,leftPunch:-1e6,rightPunch:-1e6}
 const line=document.querySelector('#line>div'),hands=[...$('hands').children]
 const fallback=()=>({valid:true,ready:true,guard:[false,false],duck:false,lean:0,events:[]})
+let tutorial=false
+function chooseLesson(on){
+ tutorial=on
+ document.body.dataset.tutorial=String(on)
+ $('tutorial').setAttribute('aria-pressed',String(on))
+ $('freeMode').setAttribute('aria-pressed',String(!on))
+ $('practiceIntro').hidden=!on;$('freeIntro').hidden=on
+ $('skip').hidden=!on;$('again').hidden=!on
+ text('end',on?'End tutorial':'End round')
+ text('rematch',on?'Free sparring →':'Rematch →')
+ pairing()
+}
+$('tutorial').onclick=()=>chooseLesson(true)
+$('freeMode').onclick=()=>chooseLesson(false)
 function setMode(s){
+ $('lesson').hidden=!(tutorial&&s==='play')
+ $('lessonTarget').hidden=true
  if(s!==mode)historyRing.reset()
  if(mode!==s&&log.active&&s!=='lobby')journal('transition',{from:mode,to:s})
  $('command').hidden=s!=='countdown';$('pop').hidden=s!=='play'
@@ -103,7 +120,7 @@ function pairing(){
  if(hosted){
   text('pairTitle',feed?'Pixel connected':linked?'Pixel paired':'Choose your camera')
   text('pairHint',feed?'Step back until your head, hands and waist stay in view.':linked?'Tap Start camera on your Pixel. Keep the phone page open.':'Use this device’s camera or pair your Pixel. Keep your head, hands and waist in view.')
-  text('start',feed?'Fight with Pixel':linked?'Pair again':'Use Pixel')
+  text('start',feed?(tutorial?'Train with Pixel':'Fight with Pixel'):linked?'Pair again':'Use Pixel')
   $('start').disabled=!auth||saving
   $('mac').disabled=saving
   return
@@ -235,7 +252,7 @@ function prepare(kind){
  for(const side of ['left','right'])text(side+'Speed','')
  $('shotSpeed').hidden=true
  $('roundSpeed').hidden=true
- armed=false;input=kind;game=new Spar({seconds:+$('duration').value,level:$('difficulty').value})
+ armed=false;input=kind;game=tutorial?new LiveLesson():new Spar({seconds:+$('duration').value,level:$('difficulty').value})
  for(const [id,s] of [['points','0 PTS'],['count','0 LANDED'],['clock',fmtTime(game.end)],['contacts',''],['streak',''],['quick',''],['pop','']])text(id,s)
  for(const id of ['him','health','energy','tire'])$(id).style.width='100%'
  $('framing').hidden=true;records=[];frameGaps=[];performanceFrames=[];latencies=[];lagRing=[];drawTimes=[];callbackTimes=[];lastRendered=null;paintSource=null;flashUntil=0;hand='left';recProblem=''
@@ -248,7 +265,7 @@ function prepare(kind){
   text('phase','Camera setup');text('instruction','Step into view');text('detail','Face the camera with fists near your cheeks. Keep your head and wrists visible.')
   $('fill').style.width=0;$('newCode').hidden=kind==='mac'||feed
   roundId=crypto.randomUUID()
-  const settings={roundId,detector:version,ruleset:'ring-4.4',mapVersion:1,timing:'alignment-wide',format:'spar',level:game.level,seed:game.seed,seconds:game.seconds,source:{input:kind,pipeline:latest?.pipeline,w:latest?.w,h:latest?.h,rate:latest?.rate,lens:latest?.lens}}
+  const settings={roundId,detector:version,ruleset:'ring-4.5',mapVersion:1,timing:'alignment-wide',format:tutorial?'tutorial':'spar',level:game.level,seed:game.seed,seconds:game.seconds,source:{input:kind,pipeline:latest?.pipeline,w:latest?.w,h:latest?.h,rate:latest?.rate,lens:latest?.lens}}
   log.start(settings);syncPixelVideo();journal('settings',{settings})
  }else{pose=fallback();countdown()}
  pairing()
@@ -273,6 +290,7 @@ function preloadPose(){
  }
 }
 async function activate(kind){
+ if(tutorial&&kind==='keys')return
  error();audio.unlock()
  if(saving)return
  if(kind==='pixel'&&!feed){
@@ -291,7 +309,14 @@ async function activate(kind){
  }catch(e){if(run===attempt){goHome();error(e.message||cameraName+' unavailable')}}
 }
 $('start').onclick=()=>activate('pixel');$('mac').onclick=()=>activate('mac');$('keys').onclick=()=>activate('keys')
-$('rematch').onclick=()=>{if(input==='pixel'&&!feed)goHome();return activate(input)}
+function repeat(on){
+ if(saving)return
+ chooseLesson(on)
+ if(input==='pixel'&&!feed)goHome()
+ return activate(input)
+}
+$('rematch').onclick=()=>repeat(false)
+$('again').onclick=()=>repeat(true)
 $('corner').onclick=()=>goHome()
 function closeLog(s){
  const {clean,...summary}=s
@@ -348,6 +373,11 @@ function resume(reset=false){
 }
 $('pause').onclick=pause;$('resume').onclick=()=>resume();$('resetGuard').onclick=()=>resume(true)
 $('break').oncancel=e=>{e.preventDefault();resume()}
+$('skip').onclick=()=>{
+ if(!tutorial||mode!=='pause')return
+ game.skip();$('break').close();handleEvents()
+ if(!game.done)resume()
+}
 $('end').onclick=()=>{$('break').close();game.finish('retired');handleEvents()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 // Refinement is optional. A swing already shown in play must still resolve
@@ -407,10 +437,11 @@ function frame(m,at){
  log.frame({...f,stats,movement,live,skipped,target},pose)
  journal('frame',{packet:m,pose,stats,movement,live,skipped,target},at)
  if(pose.ready)lastGood=at
+ const topEdge=tutorial&&pose.ready&&[15,16,19,20].some(i=>m.p?.[i]?.[3]>.65&&m.p[i][1]<.045)
  const tooClose=pose.ready&&m.p?.[23]?.[1]>1.15&&m.p?.[24]?.[1]>1.15
- if(pose.framing||tooClose){
+ if(pose.framing||tooClose||topEdge){
   lastCameraNotice=at
-  text('framing',pose.framing||'Move back until your waist is in view')
+  text('framing',pose.framing||(topEdge?'Leave room above your fists in the frame':'Move back until your waist is in view'))
   $('framing').hidden=false
  }else if(at-lastCameraNotice>650)$('framing').hidden=true
  if(mode==='cal'||mode==='lost'){
@@ -441,6 +472,7 @@ function frame(m,at){
  if(!pose.ready)return
  // Use the geometry drawn at the selected camera sample when available.
  // The next swing is already visible while its extra sample is arriving.
+ if(tutorial)game.observe(f,pose)
  const resolved=movement.settled.map(place)
  game.step(clamp(gap,0,180),pose,resolved);handleEvents()
  if(mode==='play')for(const e of movement.preview){
@@ -591,11 +623,11 @@ function shotReceipt(e,d){
  // retains contact strength even on a block, counter, or braced hit.
  if(cause&&!e.weak&&!block&&!flags.length)info+=' · '+cause
  const result=miss?direction||'':e.weak?cause||'0':points>0?'+'+points:'0'
- return {status,zone,cause,direction,timing,points,damage:e.damage??0,
+ return {status,zone,cause,direction,timing,points,braceReason:e.braceReason??null,damage:e.damage??0,
   target:d?.target??null,weak:!!e.weak,weakReasons:d?.weakReasons??[],info,result}
 }
 function receiptText(r){
- const details=[r.status,r.zone,r.direction,r.cause].filter(Boolean).join(' ')
+ const details=[r.status,r.zone,r.direction,r.cause,reasons[r.braceReason]?.[0]].filter(Boolean).join(' ')
  return details+' · '+r.points+' pts · '+(r.damage>0?r.damage+' damage':'no damage')
 }
 // An incoming hit may replace the central message in the same frame.
@@ -640,7 +672,7 @@ function handleEvents(){
    if(input!=='keys'){
     const pace=game.rates.length+' in 5s'
     const cause=strokeCause(e)
-    const why=e.missed?'':e.braced?'Rook braced':e.weak?({Tired:'Low stamina',Reach:'Reach',Push:'Both arms',Unclear:'Tracking unclear',Rushed:'Too close together',Light:'Light'})[cause]:cause?'Light contact':''
+    const why=e.missed?'':e.braced?'Braced · '+reasons[e.braceReason][0]:e.weak?({Tired:'Low stamina',Reach:'Reach',Push:'Both arms',Unclear:'Tracking unclear',Rushed:'Too close together',Light:'Light'})[cause]:cause?'Light contact':''
     text('quick',e.hand+' · '+pace+'\n'+why)
    }
   }
@@ -667,6 +699,7 @@ function handleEvents(){
    transient((e.type==='block'?'You blocked':e.slip?'Slipped!':'Dodged')+'\n+'+e.delta,'var(--ice)')
   }
   if(e.type==='hurt'){age.hurt=t;audio.play('hurt');fxGlow('#ff341a88');transient('Hit!','#ff6842')}
+  if(e.type==='lessonPass')audio.play('streak')
   if(e.type==='end')finish()
  }
  // Drain untimed attempts after the paired hit, miss or block supplied
@@ -677,21 +710,32 @@ function finish(){
  endSpeeds()
  const s=game.summary(),camera=input!=='keys',ended=s.reason==='retired'
  const key=bestKey(input),best=Number(storage.get(key,'0'))
- if(!ended&&s.score>best)storage.set(key,s.score)
- setMode('over');audio.stop();if(!ended)audio.play(s.won?'win':'lose')
+ if(!tutorial&&!ended&&s.score>best)storage.set(key,s.score)
+ setMode('over');audio.stop();if(!ended)audio.play(tutorial?(s.reason==='complete'?'win':'bell'):s.won?'win':'lose')
  text('outcome',inputName()+'  /  '+s.level+'  /  '+(s.reason==='knockout'?'Knockout':s.reason==='stopped'?'Stopped':ended?'Retired':'Decision'))
  text('verdict',ended?'Time out':s.won?'You win':'Rook wins')
  text('finalPoints',s.score.toLocaleString()+' pts'+(!ended&&s.score>best?'   /   Personal best':''))
- const rows=[['Thrown',s.thrown],['Landed',s.landed],['Misses',s.missed],['Head',s.headHits],['Chest',s.torsoHits],['Body',s.bodyHits],['Clean',s.cleanHits],['Light',s.lightHits],['Blocked by Rook',s.blocked],['Defended',s.defended+' / '+s.attacks],['Counters',s.counters],['Best combo',s.comboBest]]
- if(camera)rows.push(['Peak in 5s',s.peakFive],['Clean / min',game.time>=15000?Math.round(60000*s.cleanHits/game.time):'N/A'],['Tired',s.fatigueShots])
+ if(tutorial){
+  text('outcome',inputName()+'  /  Live tutorial')
+  text('verdict',s.reason==='complete'?'Ready to spar':'Practice ended')
+  text('finalPoints',s.lesson.passed.length+' of '+s.lesson.total+' steps completed')
+ }
+ const clean=s.cleanHits-s.bracedHits
+ const rows=[['Thrown',s.thrown],['Landed',s.landed],['Misses',s.missed],['Head',s.headHits],['Chest',s.torsoHits],['Body',s.bodyHits],['Clean',clean],['Light',s.lightHits],['Blocked by Rook',s.blocked],['Defended',s.defended+' / '+s.attacks],['Counters',s.counters],['Braced',s.bracedHits],['Best combo',s.comboBest]]
+ if(camera)rows.push(['Peak in 5s',s.peakFive],['Clean / min',game.time>=15000?Math.round(60000*clean/game.time):'N/A'],['Tired',s.fatigueShots])
  $('stats').replaceChildren(...rows.map(([label,value])=>{const d=document.createElement('div'),b=document.createElement('b');b.textContent=value;d.append(b,label);return d}))
+ const low=s.lesson?.guardNotes?.at(-1)
+ const common=s.clean.filter(e=>e.braced).reduce((n,e)=>{n[e.braceReason]=(n[e.braceReason]||0)+1;return n},{})
+ const main=Object.keys(common).sort((a,b)=>common[b]-common[a])[0]
  const tip=s.missed>Math.max(2,s.thrown*.34)?'Your shots missed Rook. Check the miss direction and aim for an opening.':
  s.fatigueShots>s.thrown*.19?'You ran low on stamina. Try shorter bursts with your guard up between them.':
  s.lightHits>s.landed*.35?'Light touches do no damage. Let each punch extend and bring the hand back to guard.':
  s.blocked>s.thrown*.4?'Rook read your rhythm. Vary which hand starts your combinations.':
+ s.bracedHits>=3&&s.bracedHits>=.2*s.landed?'Rook braced on '+s.bracedHits+' hits. '+reasons[main][0]+'. '+reasons[main][1]:
  s.hitsTaken>s.defended?'Keep your free hand by your cheek. A slip or block sets up a stronger counter.':
  s.counters?'Your counters did extra damage. Keep mixing defense into your combinations.':'Catch Rook just after a block or slip for extra damage.'
- text('coach',tip)
+ text('coach',tutorial?(low?'On shot #'+low.number+' your '+low.hand+' hand was low. Keep it by your cheek when the other hand punches.':s.reason==='complete'?'A brace reduces damage. Change levels or counter right after a block or slip. In free sparring, you choose every shot.':
+  'Completed '+(s.lesson.passed.join(', ')||'no steps yet')+'. Repeat the tutorial or go straight to sparring.'):tip)
  $('export').hidden=!camera
  $('review').hidden=!hosted||!camera
  if(camera){
@@ -752,8 +796,8 @@ function command(t){
  if(mode==='countdown'){
   const n=clamp(Math.ceil((mark+3000-t)/1000),1,3)
   if(n!==num){num=n;audio.play('count')}
-  text('word',n);text('eyebrow','Round starts in')
-  text('hint',input==='keys'?'A / D punch · Shift body · C chest · S duck · W guard':'Free sparring')
+  text('word',n);text('eyebrow',tutorial?'Tutorial starts in':'Round starts in')
+  text('hint',tutorial?'Follow the live cues · Pause to skip a step':input==='keys'?'A / D punch · Shift body · C chest · S duck · W guard':'Free sparring')
   line.style.width=(1-(t-mark)%1000/1000)*100+'%'
  }
  text('points',game.score.toLocaleString()+' PTS');text('count',game.landed+' LANDED');text('clock',fmtTime(game.remaining))
@@ -764,6 +808,22 @@ function command(t){
  $('him').style.width=game.hp/game.maxhp*100+'%';$('health').style.width=game.lives/game.maxLives*100+'%'
  $('energy').style.width=game.stamina+'%';$('energy').style.background=game.stamina<24?'var(--hot)':'var(--gold)'
  $('tire').style.width=game.opponentStamina+'%'
+}
+function showLesson(map){
+ const v=game.view()
+ text('lessonLabel','Live tutorial   /   '+v.stage+' of '+v.total+'   /   '+v.name+'   ·   '+fmtTime(game.remaining))
+ text('lessonTitle',v.title);text('lessonHint',v.hint)
+ $('lessonFill').style.width=v.progress*100+'%'
+ const ring=$('lessonTarget')
+ if($('lesson').dataset.tone!==v.tone){
+  $('lesson').dataset.tone=v.tone;ring.dataset.tone=v.tone
+ }
+ const center=v.target&&map?.centers()[v.target]
+ ring.hidden=!center
+ if(center){
+  ring.style.left=(.5+center.x/map.width)*100+'%'
+  ring.style.top=center.y/9+'%'
+ }
 }
 function showPose(){
  const keys=input==='keys'
@@ -803,7 +863,7 @@ function draw(t){
   text('detail',input==='mac'?macMessage:'Reopen the Pixel page and tap Start camera. The clock is stopped.')
   $('newCode').hidden=input==='mac'
  }
- $('rematch').disabled=saving
+ $('rematch').disabled=$('again').disabled=saving
  if(mode==='countdown'&&t-mark>=3000)startPlay(t)
  if(mode==='play'&&input==='keys')keyStep(t)
  if((mode==='play'||mode==='countdown'))command(t)
@@ -817,6 +877,7 @@ function draw(t){
  if(game)Object.assign(state,{leftStyle:styles.left,rightStyle:styles.right,attackHand:game.attackHand,attackKind:game.attackKind,phase:game.phase,pressure:game.pressure,opponentGuard:game.opponentGuard,opponentStamina:game.opponentStamina})
  for(const k of Object.keys(age))state[k]=Math.max(0,t-age[k])
  targets=paintRing($('ring'),{...state,contacts,...reaction});lastPaint=t
+ if(tutorial&&mode==='play')showLesson(targets)
  const drawAt=now()
  if(mode==='play'&&input!=='keys')historyRing.paint(targets,drawAt,state.opponentGuard,game)
  if(log.active&&paintSource&&paintSource!==lastRendered&&latest===paintSource){
@@ -831,4 +892,6 @@ function draw(t){
   lastRendered=m
  }
 }
-setMode('lobby');pairing();requestAnimationFrame(draw)
+setMode('lobby')
+chooseLesson(globalThis.location?.hash==='#tutorial')
+requestAnimationFrame(draw)

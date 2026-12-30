@@ -110,3 +110,35 @@ body:not([data-mode=play]) #recentShots{display:none}
 #recentShots small{font:inherit;font-size:.93em;text-align:right;color:#fff;text-transform:none;white-space:nowrap}
 #recentShots span{max-width:18ch;overflow-wrap:break-word}
 @media(max-aspect-ratio:5/4){#recentShots{right:1.5vw;font-size:clamp(9px,1.45vw,18px)}}
+
+.lobbyModes{display:flex;gap:.25em;border:1px solid #fff3;padding:4px;border-radius:7px;margin-bottom:1.5vh;background:#060e19}
+.lobbyModes button{flex:1;padding:.75em .35em;font-size:clamp(14px,min(1.3vw,2.1vh),22px);border:0;background:transparent}
+.lobbyModes button:hover{background:#253343}
+.lobbyModes button[aria-pressed=true]{background:var(--paper);color:#06111e}
+#tutorial[aria-pressed=true]{background:var(--ice)}
+#practiceIntro h1{font-size:clamp(32px,min(5.8vw,8.5vh),110px)}
+#practiceIntro em{color:var(--ice)}
+#practiceIntro small{display:block;color:var(--gold);margin:1.4vh 0 2vh}
+body[data-tutorial=true] :is(#top,#keys,#best,#how,#contacts,#quick,#streak,#pop){display:none}
+body[data-tutorial=true] #callout{top:auto;bottom:3vh;left:18vw}
+body[data-tutorial=true] #recentShots{bottom:3vh}
+body[data-tutorial=true] #framing{bottom:26vh}
+#lesson{position:absolute;top:7.4vh;width:min(84vw,110vh);left:50%;transform:translateX(-50%);text-align:center;--accent:var(--paper);background:linear-gradient(90deg,#06101e00,#06101ef5 13%,#06101ef5 87%,#06101e00);padding:.8vh 2vw}
+#lesson[data-tone=warn],#lessonTarget[data-tone=warn]{--accent:var(--gold)}
+#lesson[data-tone=good],#lessonTarget[data-tone=good]{--accent:var(--ice)}
+#lessonLabel{font:700 clamp(11px,1.65vh,23px)/1.25 var(--mono);text-transform:uppercase;letter-spacing:.09em;color:var(--ice)}
+#lessonTitle{color:var(--accent);font:italic 900 clamp(21px,min(4.6vh,4.25vw),72px)/1.1 var(--font);text-transform:uppercase;margin:.25vh 0}
+#lessonHint{font:650 clamp(14px,min(2.35vh,2vw),34px)/1.2 -apple-system,BlinkMacSystemFont,sans-serif;text-shadow:0 2px 4px #000}
+#lessonMeter{width:min(35vw,46vh);margin:.9vh auto 0;height:.6vh;background:#fff3;transform:skewX(-18deg)}
+#lessonFill{height:100%;width:0;background:var(--accent)}
+#lessonTarget{--accent:var(--paper);position:absolute;width:clamp(48px,min(15vh,21vw),240px);aspect-ratio:1;border:clamp(2px,.38vh,6px) dashed var(--accent);border-radius:50%;box-shadow:0 0 1.6vh #07101edf,inset 0 0 1vh #07101e88;transform:translate(-50%,-50%);pointer-events:none}
+@media(max-aspect-ratio:1/1){
+ #practiceIntro h1{font-size:9vw}
+ #lesson{top:8vh;width:98vw;background:#06101edb}
+ body[data-tutorial=true] #side{bottom:16vh;left:2vw;width:19vw}
+ body[data-tutorial=true] #callout{bottom:1vh;left:2vw}
+ body[data-tutorial=true] #recentShots{bottom:1.5vh;max-width:55vw}
+ body[data-tutorial=true] #recentShots>div:not(:last-child){display:none}
+ body[data-tutorial=true] #framing{bottom:11vh;max-width:85vw}
+ body[data-tutorial=true] #info{display:none}
+}
