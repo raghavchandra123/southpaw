@@ -1,14 +1,14 @@
-import {drawnFrame,paintRing} from '../arena.js?v=47'
-import {describeShot} from '../review-round.js?v=47'
+import {drawnFrame,paintRing} from '../arena.js?v=48'
+import {describeShot} from '../review-round.js?v=48'
 
 const frameSpan=1080,follow=740,hold=660
 const toSeconds=at=>(at/1000).toFixed(1)+'s'
 const kinds={uppercut:'Uppercut',body:'Body shot',straight:'Straight',hook:'Hook'}
 const defend={
- straight:'Keep a hand on that side or slip as the fist comes in.',
- hook:'A late duck or two hands up can catch this hook.',
- body:'Try a slip, a tucked elbow or a change of level with a hand up.',
- uppercut:'Slip to the side or close both hands in front of your cheeks.'
+ straight:'Slip sideways or cover that side.',
+ hook:'Duck under the hook or cover both sides.',
+ body:'Slip or tuck your elbow over the ribs.',
+ uppercut:'Slip sideways or bring both gloves together.'
 }
 
 function classify(e){
@@ -27,22 +27,43 @@ function classify(e){
  return null
 }
 
+// Breaks are brief. Keep the full explanation in the saved shot review.
+const missCue={Left:'Aim a little further right.',Right:'Aim a little further left.',
+ High:'Bring the next shot down.',Low:'Bring the next shot up.'}
+const braceCue={sequence:'Change the order of your combination.',target:'Try the other side or change height.',
+ rhythm:'Wait a beat before throwing again.',lowSupport:'Reset at your cheek. Keep shoulders visible.',
+ sameHand:'Lead with the other hand.',expectsHead:'He read the head shot. Aim lower.'}
+const lightCue={shortSeries:'Bring your hand home between shots.',shortStroke:'Finish the jab, then bring it back.',
+ rushed:'Let that hand return before throwing again.',lowVisibility:'Keep your whole arm in view.',
+ lowCommitment:'Extend from guard, then come straight back.',tired:'Let the stamina bar refill.',push:'Keep your other hand at your cheek.',
+ reach:'Stay balanced as you extend.',slow:'Aim for a quick, relaxed jab.'}
+function clipTip(e,kind){
+ if(e.missed)return missCue[e.contact?.missDirection]||'Aim closer to the centre.'
+ if(e.blocked)return 'Aim around the glove or under the elbow.'
+ if(e.braced)return braceCue[e.braceReason]||'Change your target or timing.'
+ if(e.weak)return lightCue[e.decision?.weakReasons?.find(k=>lightCue[k])]||'Reset your guard between punches.'
+ if(kind==='pair')return 'Opposite hands, opposite pads, within a second.'
+ if(kind==='ladder')return 'Change height between clean hits.'
+ if(kind==='bag')return 'Let the bag swing back into range.'
+ if(kind==='pads')return 'Keep finding the centre of each pad.'
+ if(e.guardBreak)return 'You broke through. Look for the next opening.'
+ if(e.counter)return 'Your defence opened that counter.'
+ return 'Recover your glove after contact.'
+}
+
 export function caption(e,timing,kind='fight'){
  if(e.type==='punch'){
   const info=describeShot({punch:e,timing})
   const mark=kind==='fight'&&info.marks!=null?'  /  '+info.marks+(info.marks===1?' mark':' marks'):''
   const headline='#'+e.number+'   '+info.hand+'   ·   '+info.status+(info.zone?'   ·   '+info.zone:'')+mark
   const time=timing?.estimatedOutMs?'  /  '+info.extension+' extension':''
-  const pad=['bag','pair','pads','ladder'].includes(kind)
-  const tip=pad&&!e.weak&&!e.missed?(kind==='pair'?'Next, use the other hand on the other pad.':
-   kind==='ladder'?'A change of height counts towards the target.':
-   kind==='bag'?'Let the bag swing back into range.':'Try to meet the centre of the pad.'):info.advice
+  const tip=clipTip(e,kind)
   return {label:toSeconds(e.at)+time,headline,tip}
  }
  const stopped=e.type==='block',read=e.type==='dodge'
  const result=read?e.slip?'Slipped':'Ducked':stopped?'Blocked':'Got through'
  const headline=(kinds[e.kind]||'Incoming shot')+'   ·   '+result
- const tip=read?'That movement opened a counter.':stopped?'Your guard caught the shot. Look for a short reply.':defend[e.kind]||'Watch the angle of the incoming glove.'
+ const tip=read?'That movement opened a counter.':stopped?'Your guard caught it. Look for a reply.':defend[e.kind]||'Watch the angle of the incoming glove.'
  return {label:toSeconds(e.at)+'  /  Defence',headline,tip}
 }
 

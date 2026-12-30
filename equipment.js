@@ -4,10 +4,10 @@ const fit=w=>Math.min(1,w/735)
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const {hypot,cos,sin}=Math
 export const training=new Set(['bag','pads','pair','ladder'])
-export function trainingMap(width,t,{kind,time=0,swing=0,pattern=0,seq=0,lastPad=null,lastHeight=null,window=0}){
+export function trainingMap(width,t,{v=3,kind,time=0,swing=0,pattern=0,seq=0,lastPad=null,lastHeight=null,window=0}){
  const s=fit(width),cy=(1-s)*375
  const bag=kind==='bag',dual=kind==='pair',belt=kind==='ladder'
- const top=[318,464,605]
+ const top=v===2||(!dual&&!belt)?[318,464,605]:[318,464,570]
  // Breathe between transitions so a jab and its follow-up arrive at
  // the pads the player actually saw. Contact never teleports a pad.
  const period=dual?5900:belt?3600:4070
@@ -15,8 +15,14 @@ export function trainingMap(width,t,{kind,time=0,swing=0,pattern=0,seq=0,lastPad
  const x=clamp((time%period-(period-590))/590,0,1)
  const u=x*x*(3-2*x)
  const level=(n,i)=>{
-  if(dual)return n===0?0:[0,0,1,1,0,1,2,1,0,0,0,0][((pattern+n)%6)*2+i]
-  return (n+pattern+i*(belt?2:1))%3
+  // Preserve the geometry of existing saved rounds. On new pads,
+  // move one mitt at a time so the player can track the next target.
+  if(v===2){
+   if(dual)return n===0?0:[0,0,1,1,0,1,2,1,0,0,0,0][((pattern+n)%6)*2+i]
+   return (n+pattern+i*(belt?2:1))%3
+  }
+  if(dual)return n===0?0:[0,0,0,1,0,2,1,2,2,2,2,1,2,0,1,0,1,1][((pattern+n)%9)*2+i]
+  return [0,1,0,2,1,2,1,0,2,0,2,1][((pattern+n)%6)*2+i]
  }
  const gloves=bag?[{x:swing*s,y:cy+457*s,rx:137*s,ry:303*s,id:0}]:
   [-1,1].map((side,i)=>{
@@ -41,7 +47,7 @@ export function trainingMap(width,t,{kind,time=0,swing=0,pattern=0,seq=0,lastPad
  const centers=()=>Object.fromEntries(['head','chest','body'].map((key,i)=>[key,
     bag?{x:gloves[0].x,y:top[i]*s+cy}:gloves.find(g=>zone(g.y)===key)||null]))
  return {width,t,kind,gloves,centers,zone,lastPad,lastHeight,window,time,
-  equipment:{v:2,width,t,kind,time,swing,pattern,seq},
+  equipment:{v,width,t,kind,time,swing,pattern,seq},
   hit(x,y,radius=0){
    const q=nearest(x,y),g=q.g
    if(!Number.isFinite(x+y+radius)||radius<0||q.d>radius)return {x,y,zone:'miss',blocked:false,anchor:null}

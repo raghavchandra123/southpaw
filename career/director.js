@@ -1,16 +1,17 @@
 import {ruling,roundPoints,scored,showCard} from './judging.js'
 import {work} from './camp.js'
-import {Replay} from './tape.js?v=47'
-import {scouting} from '../corner.js'
-import {scene} from './script/index.js?v=47'
-import {epilogue} from './script/end.js?v=47'
-import {cast,read} from './script/page.js?v=47'
-import {cutaway,setting} from './cuts.js?v=47'
-import {card,roundSpec,nextName} from './calendar.js?v=47'
-import {ending,currentRounds,scorecard,resolveChoice,rememberPage} from './career.js?v=47'
-import {stations} from './round.js?v=47'
-import {Interval,HandChoice,cornerAdvice} from './interval.js'
-import {$,put,node,money,lineTag,duration} from './book.js?v=47'
+import {Replay} from './tape.js?v=48'
+import {padInstructions,outstanding} from './pads.js?v=48'
+import {scouting} from '../corner.js?v=48'
+import {scene} from './script/index.js?v=48'
+import {epilogue} from './script/end.js?v=48'
+import {cast,read} from './script/page.js?v=48'
+import {cutaway,setting} from './cuts.js?v=48'
+import {card,roundSpec,nextName} from './calendar.js?v=48'
+import {ending,currentRounds,scorecard,resolveChoice,rememberPage} from './career.js?v=48'
+import {stations} from './round.js?v=48'
+import {Interval,HandChoice,cornerAdvice,briefingMs,speakChoices} from './interval.js?v=48'
+import {$,put,node,money,lineTag,duration} from './book.js?v=48'
 import {opponent} from '../fighters.js'
 import {selection,voiceAvailable} from './sound.js'
 
@@ -42,7 +43,7 @@ export class Director{
   $('watchBack').onclick=()=>{
    if(!this.i?.ready||this.i.paused)return
    if(this.replay.active)this.replay.clear()
-   else this.replay.start(this.tape,this.i.auto?this.i.remaining-4500:Infinity)
+   else this.replay.start(this.tape,this.i.auto?this.i.remaining-this.i.tail-400:Infinity)
    this.showReel()
   }
   $('reviewScene').onclick=()=>this.transcript()
@@ -100,7 +101,9 @@ export class Director{
    const cardLine=lived.kind==='fight'&&showCard(s)?'   ·   Card '+metric:''
    put('lastRound',scored(lived)?label+(lived.won?' won  ':' lost  ')+roundPoints(lived).join(' / ')+cardLine:
     'Training '+(lived.won?'✓':'')+'  /  '+metric+(lived.needMoves?'   ·   '+lived.evades+' / '+lived.needMoves+' evades':''))
-   put('cornerNumbers',(scored(lived)?ruling(lived)+'   ·   ':'')+lived.clean+' clean   ·   '+lived.guarded+' / '+lived.attacks+' defended'+(lived.extension?'   ·   ~'+Math.round(lived.extension/10)*10+' ms':''))
+   const performance=lived.pad?lived.pad.rate+'% clean'+(lived.value>=lived.goal&&!lived.won?'   ·   '+outstanding(lived.pad):''):
+    (scored(lived)?ruling(lived)+'   ·   ':'')+lived.clean+' clean'+(lived.attacks?'   ·   '+lived.guarded+' / '+lived.attacks+' defended':'')
+   put('cornerNumbers',performance+(lived.extension?'   ·   ~'+Math.round(lived.extension/10)*10+' ms':''))
   }
   this.brief();this.paint();this.meters()
  }
@@ -113,7 +116,10 @@ export class Director{
    put('taskName',r.kind==='fight'?lineTag(s,r)+'    ·    '+guide.name:nextName(s))
    const advanced=r.level!=='amateur'&&['counter','guard'].includes(r.kind)
    put('taskText',advanced?'Blue body shot · slip or duck with a hand up. Violet uppercut · slip or close both gloves in front of your cheeks.':job.goal)
-   put('coachTip',r.kind==='fight'||r.kind==='spar'?scouting(r,guide):advanced?job.goal:lived?cornerAdvice(lived):'Find the centre and bring both hands into view.')
+   const tip=padInstructions(r.kind,r.seconds)||(r.kind==='fight'||r.kind==='spar'?scouting(r,guide):
+    advanced?job.goal:lived?cornerAdvice(lived):'Find the centre and bring both hands into view.')
+   put('coachTip',tip)
+   this.i.tail=briefingMs($('taskText').textContent,$('coachTip').textContent)
   }else{
    put('nextRound','Session complete')
    put('taskName','The bell')
@@ -140,11 +146,11 @@ export class Director{
   const phase=i.phase,asking=i.asking,live=i.line
   $('cinema').dataset.phase=phase
   $('choices').hidden=!asking
-  $('readAloud').hidden=i.ready
+  $('readAloud').hidden=i.ready&&!this.hasRound
   $('briefing').hidden=!i.ready||this.isAfter
-  if(i.ready&&this.hasRound&&this.tape?.length){
-   if(!this.manual&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
-    this.replay.start(this.tape,i.remaining-9200)
+  if(i.ready&&this.hasRound){
+   if(this.tape?.length&&!this.manual&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
+    this.replay.start(this.tape,i.remaining-i.tail-400)
    }
    this.showReel()
   }
@@ -177,6 +183,7 @@ export class Director{
   this.voiceButton()
   put('continueScene',this.isAfter?'Skip ending':i.ready?!this.hasRound?'Finish session':'Start round':'Skip scene')
   if(asking){
+   this.narrate()
    i.choice.options.forEach((opt,side)=>button(side,opt,s.cash,this.keys))
    const poor=i.choice.options.some(opt=>opt.cost>s.cash)
    put('chooseWarning',poor?'Purse  '+money(s.cash)+'  /  One option is out of reach':'')
@@ -187,7 +194,10 @@ export class Director{
   const r=this.replay.active
   $('reel').hidden=!r
   $('briefing').hidden=r
-  $('watchBack').hidden=!r&&(!this.tape?.length||this.i.auto&&this.i.remaining<9000)
+  $('readAloud').hidden=r
+  if(r)this.score.silence()
+  else this.narrate()
+  $('watchBack').hidden=!r&&(!this.tape?.length||this.i.auto&&this.i.remaining<this.i.tail+5000)
   put('watchBack',r?'See next round':'Replay')
  }
  act(which){
@@ -221,7 +231,8 @@ export class Director{
    for(const n of [0,1])$('answer'+n).children[2].style.width=(h.side===n?h.progress*100:0)+'%'
    put('chooseHint',this.keys?'Choose with 1 / 2 or click':h.armed?'Hold one hand high beside your head  ·  or press 1 / 2':h.note+'  ·  or press 1 / 2')
   }
-  const hold=this.keys?'':!h.armed?h.note:h.side===2?'Hold  '+Math.round(h.progress*100)+'%':i.ready?'Both hands high to continue':'Both hands high to skip'
+  const optional=i.auto?'Rest  ·  Lower hands to enable skipping':h.note
+  const hold=this.keys?'':!h.armed?optional:h.side===2?'Hold  '+Math.round(h.progress*100)+'%':i.ready?'Both hands high to continue':'Both hands high to skip'
   put('gesture',i.asking?'Your call':this.isAfter?'Enter  /  Next':this.keys?'Enter  /  Next':hold)
  }
  observe(m,t){
@@ -243,7 +254,7 @@ export class Director{
   if(i.line)$('sentence').children[0].style.transform='scaleX('+Math.min(1,i.offset/i.duration)+')'
   if(i.ready&&i.auto&&this.hasRound){
    const sec=Math.max(i.remaining,i.tail-i.offset)
-   put('continueScene',sec>0?'Start now  ·  '+clock(sec):'Start round')
+   put('continueScene',sec>0?'Start now  ·  '+clock(sec):this.score.speaking?'Start now':'Start round')
   }
  }
  tick(t){
@@ -261,7 +272,7 @@ export class Director{
   if(this.replay.active){
    this.replay.step(dt)
    if(!this.replay.active)this.showReel()
-  }else if(i.ready&&!$('watchBack').hidden&&i.auto&&i.remaining<9000)$('watchBack').hidden=true
+  }else if(i.ready&&!$('watchBack').hidden&&i.auto&&i.remaining<i.tail+5000)$('watchBack').hidden=true
   this.paint();this.meters()
  }
  advance(){
@@ -303,11 +314,16 @@ export class Director{
   this.hands.reset();this.score.stop()
  }
  narrate(){
-  if(!this.i||this.i.paused)return
-  this.score.say(this.i.line)
+  if(!this.i||this.i.paused||this.replay.active)return
+  const line=this.i.asking?{text:speakChoices(this.i.choice.options,this.story.cash)}:
+   this.i.ready&&this.hasRound?{text:$('taskName').textContent+'. '+$('taskText').textContent+' '+$('coachTip').textContent}:
+   this.i.line
+  this.score.say(line)
   // A restarted line gets the full speech allowance. Never put time
   // back on the recovery clock, including after a pause or transcript.
-  if(this.score.speaking)this.i.offset=0
+  if(this.score.speaking&&this.i.line)this.i.offset=0
+  const words=line?.text?.match(/[a-zA-Z0-9’]+(?:-[a-zA-Z0-9]+)*/g)?.length||0
+  this.i.speechUntil=this.score.speaking?this.i.offset+Math.min(46000,1650+640*words):0
  }
  resume(){
   if(!this.i)return

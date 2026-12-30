@@ -1,5 +1,5 @@
-import {places} from './script/page.js?v=47'
-import {card} from './calendar.js?v=47'
+import {places} from './script/page.js?v=48'
+import {card} from './calendar.js?v=48'
 
 // Coordinates in the script are session number and the last completed
 // round. The main location remains visible when we cut back to dialogue.

@@ -13,7 +13,7 @@ import {clipPosition,describeShot,shotsIn} from '../review-round.js'
 const shell={guard:[true,true],lean:0,duck:false}
 const open={guard:[false,false],lean:0,duck:false}
 const punch=(hand,x=0,y=.15,extra={})=>({type:'strike',hand,aim:{x,y},strength:.85,style:'straight',...extra})
-const pad=(hand,pad,zone='head')=>punch(hand,0,.1,{contact:{zone,pad,blocked:false}})
+const pad=(hand,pad,zone='head')=>punch(hand,0,({head:.1,chest:.9,body:1.6})[zone],{contact:{zone,pad,blocked:false}})
 const bout=(kind='fight',opts={})=>new WorkoutRound({rival:'vex',seed:316,seconds:60,kind,...opts})
 const tick=(g,ms,pose=shell,events=[])=>{g.step(ms,pose,events);return g.drain()}
 
@@ -106,7 +106,9 @@ test('coverage distinguishes a tucked elbow, open high guard, closed guard, slip
 test('a clean contact scores more than light taps, empty guard, blocks, predictable arm pumping and misses',()=>{
  for(const level of ['amateur','club','pro']){
   const r=new Bout({seconds:60,seed:416,level})
-  const first=tick(r,10,shell,[punch('left')]).find(e=>e.type==='punch')
+  // The opponent may open behind a guard. Supply the same explicit
+  // clean head contact here as the blocked impact in the next fixture.
+  const first=tick(r,10,shell,[punch('left',0,.15,{contact:{zone:'head',blocked:false}})]).find(e=>e.type==='punch')
   assert.equal(first.decision.judged,2)
   const cases=[
    punch('left',0,.1,{contact:{zone:'glove',hand:'left',blocked:true}}),
@@ -211,7 +213,7 @@ test('the saved contact map replays every bag and mitt location, even on narrow 
    const map=trainingMap(width,1011,{kind,time,swing:72,seq:9,pattern:7})
    const saved=JSON.parse(JSON.stringify(snapshot(map)))
    const replay=restore(saved)
-   assert.equal(saved.v,2)
+   assert.equal(saved.v,3)
    for(const glove of map.gloves){
     const point=map.hit(glove.x,glove.y,12)
     assert.equal(point.pad,glove.id)

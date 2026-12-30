@@ -1,10 +1,10 @@
-import {nights,card,category,opponentId,roundSpec,finalCard,levelOf} from './calendar.js?v=47'
+import {nights,card,category,opponentId,roundSpec,finalCard,levelOf} from './calendar.js?v=48'
 import {fighters} from '../fighters.js'
-import {stations} from './round.js?v=47'
+import {stations} from './round.js?v=48'
 import {roundPoints} from './judging.js'
 import {work} from './camp.js'
-import {skillMarks,awards,progress} from './honours.js?v=47'
-export {skillMarks} from './honours.js?v=47'
+import {skillMarks,awards,progress} from './honours.js?v=48'
+export {skillMarks} from './honours.js?v=48'
 
 export const gloves=[
  ['rust','Oxide',0],['blue','Royal',180],['ink','Midnight',390],['jade','South Bank',680],
@@ -178,6 +178,9 @@ export function validSave(s){
      'landed','blocked','miss','thrown','counters','guarded','evades','attacks','taken','combo','breaks','interrupted',
      'dropsFor','dropsAgainst','lowGas','ms','timed','points','goal','value'].every(k=>validInt(r[k]))&&
      (r.focus==null||typeof r.focus==='string'&&own(work,r.focus))&&
+     (r.pad==null||plain(r.pad)&&['pads','pair','ladder'].includes(r.kind)&&
+      typeof r.pad.qualified==='boolean'&&validInt(r.pad.rate,100)&&validInt(r.pad.minimum,100)&&
+      validInt(r.pad.high)&&validInt(r.pad.low)&&[1,2].includes(r.pad.needed))&&
      ['judgeYou','judgeThem','minimum','needMoves'].every(k=>!own(r,k)||validInt(r[k]))&&
      (r.extension===null||Number.isFinite(r.extension)&&r.extension>=0)&&
      [null,'left','right','shell','counter','high'].includes(r.memory))

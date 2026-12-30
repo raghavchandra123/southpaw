@@ -1,5 +1,5 @@
 import {room,audience,floors} from './venues.js'
-import {trainingMap,paintEquipment} from './equipment.js'
+import {trainingMap,paintEquipment} from './equipment.js?v=48'
 import {glovePosition} from './gloves.js'
 import {opponent,palettes} from './fighters.js'
 import {arenaTargets} from './aim.js'
@@ -434,14 +434,15 @@ function boxingArm(p,side,F){
  // Pull the near elbow toward the ribs on a torso hit.
  const tuck=F.fold*(side===-blow?1:.52)
  const rock=sin(t*.0044+side)+.25*sin(t*.011-side)
- const shoulder=170+twist*side*12-attack*44
- const sx=side*shoulder,sy=-5+side*twist*16-attack*48+low*36+coil*52-upper*12
- const ex=side*(181+side*9+drops*47+wind*(45+72*arc)+attack*(5+arc*119)-coil*77-upper*38+retreat*36-tuck*36)
+ const near=F.stance*side*(1-wind)*(1-attack)
+ const shoulder=170+twist*side*12-attack*44+6*near
+ const sx=side*shoulder,sy=-5+side*twist*16-attack*48-13*near+low*36+coil*52-upper*12
+ const ex=side*(181+side*9-10*near+drops*47+wind*(45+72*arc)+attack*(5+arc*119)-coil*77-upper*38+retreat*36-tuck*36)
  const ey=182+rock*7+drops*27-wind*(45+82*arc)-attack*(190+arc*90)+retreat*13-shield*24-tuck*21+low*68+coil*84+upper*89
- const x=side*(126+drops*72+rock*6+wind*(35+134*arc)-other*27-attack*(82+arc*65)-coil*89-upper*32+retreat*84-shield*37-tuck*(18+drops*24))
- const y=-81+side*12+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69+coil*224+upper*(91-125*attack)-other*12+retreat*191-shield*34+tuck*(42-drops*68)
+ const x=side*(126-9*near+drops*72+rock*6+wind*(35+134*arc)-other*27-attack*(82+arc*65)-coil*89-upper*32+retreat*84-shield*37-tuck*(18+drops*24))
+ const y=-81+side*12+13*near+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69+coil*224+upper*(91-125*attack)-other*12+retreat*191-shield*34+tuck*(42-drops*68)
  const a=-.22*side+twist*.11+rock*.055+side*(drops*.22+wind*.61-attack*(.16+arc*.94)-rising*1.04+retreat*.62-shield*.06)
- const size=1.1+side*.04+attack*1.35-wind*.06-drops*.1+shield*.04
+ const size=1.1+side*.04+.115*near+attack*1.35-wind*.06-drops*.1+shield*.04
  limb(p,sx,sy,ex,ey,67,48,side,false)
  oval(ex,ey,51,53,ink)
  oval(ex,ey,46,47,deep)
@@ -471,7 +472,10 @@ function boxingArm(p,side,F){
   // Rim light follows the glove instead of a floating marker.
   start(x,y,size*side,size,a)
   p.c.globalAlpha=wind*(1-attack)
-  p.stroke('M-68 -42Q-65 -88 1 -88Q69 -90 74 -38L73 1',11,F.rising?'#ec8bff':F.low?'#66f0ff':arc>.5?'#ff5736':'#ffad3b')
+  const hue=F.rising?'#ec8bff':F.low?'#66f0ff':arc>.5?'#ff5736':'#ffad3b'
+  const rim='M-68 -42Q-65 -88 1 -88Q69 -90 74 -38L73 1'
+  F.highlight={m:p.c.getTransform(),opacity:wind*(1-attack),hue,rim}
+  p.stroke(rim,11,hue)
   p.stroke('M-65 -55Q-47 -96 24 -85M39 -82Q70 -73 73 -42',4,bone)
   p.glow(1,-62,111,'#ffcf5e70')
   end()
@@ -490,7 +494,7 @@ function fighter(p,s,F){
  const [build,jaw,,,dip]=p.boxer.shape
  const breadth=zoom*build
  const height=zoom*(1-.06*fold)*(1-.002*dip)
- const headX=-6+F.roll+sin(t*.0036)*8+24*recoil+14*(F.dropR-F.dropL)+delivery*(26*prep-27*blast)
+ const headX=-6-8*F.stance+F.roll+sin(t*.0036)*8+24*recoil+14*(F.dropR-F.dropL)+delivery*(26*prep-27*blast)
  const headY=-129+dip+sin(t*.009)*3-flinch*29+blast*4+stagger*21+18*fold
  const cx=sway+shift+F.footwork,cy=445+p.boxer.height+bob+flinch*9+down*624+prep*11+F.low*(prep+blast)*52+F.rising*(prep*49-blast*22)+(1-zoom)*105+17*fold
  const turn=.025*sin(t*.004)+twist*.03+recoil*.1+down*.57+stagger*.091*blow+.024*fold*blow
@@ -642,7 +646,7 @@ function background(canvas,W,H,w,place){
 
 // Save the drawing parameters only. A replay does not rerun detection or
 // store canvas pixels, camera frames or a mutable rendering context.
-const motionKeys=['delivery','isHook','isBody','rising','arc','pressure','stagger','blast','prep','dl','dr','pl','pr','ko','duck','dx','pose','step','roll']
+const motionKeys=['delivery','isHook','isBody','rising','arc','pressure','stagger','blast','prep','dl','dr','pl','pr','ko','duck','dx','pose','step','roll','stance']
 export function drawnFrame(canvas,state){
  const scene=scenes.get(canvas)
  if(!scene||scene.last!==state.t)return null
@@ -720,7 +724,10 @@ export function paintRing(canvas,s={}){
  const dropL=lerp('dl',open('left')&&!(atk&&delivery<0)?1:0,61)
  const dropR=lerp('dr',open('right')&&!(atk&&delivery>0)?1:0,61)
  const leftUp=lerp('pl',s.guard?.[0]===false?0:1,55),rightUp=lerp('pr',s.guard?.[1]===false?0:1,55)
- const twist=delivery*(blast-prep*.96)+(dropR-dropL)*.59+sin(t*.004)*.35
+ // Turn through the shoulders as the lead foot changes. The front
+ // glove sits closer to the player, with the rear hand by the cheek.
+ const stance=lerp('stance',s.lead==='left'?-1:s.lead==='right'?1:0,145)*(1-blast)
+ const twist=delivery*(blast-prep*.96)+(dropR-dropL)*.59+sin(t*.004)*.35+stance*.28
  const down=lerp('ko',s.ko?1:0,s.ko?333:94)
  const duck=lerp('duck',s.duck?1:0,60),dx=lerp('dx',min(1,max(-1,s.lean||0)),59)
  const pose=lerp('pose',lobby?1:0,117)
@@ -729,7 +736,7 @@ export function paintRing(canvas,s={}){
   return {age,style:style||'straight',strike:punchMotion(age)}
  }
  const left=swing(-1,s.leftPunch,s.leftStyle),right=swing(1,s.rightPunch,s.rightStyle)
- const F={t,gloves:s.gloves,rising:scene.rising?1:0,footwork:lerp('step',active?s.stepX||0:0,163),roll:lerp('roll',active?s.slipX||0:0,100),low:scene.isBody?1:0,arc,blast,flinch,fold,power,hurt,hand,blow,twist,prep,block,down,duck,dropL,dropR,leftUp,rightUp,
+ const F={t,stance,gloves:s.gloves,rising:scene.rising?1:0,footwork:lerp('step',active?s.stepX||0:0,163),roll:lerp('roll',active?s.slipX||0:0,100),low:scene.isBody?1:0,arc,blast,flinch,fold,power,hurt,hand,blow,twist,prep,block,down,duck,dropL,dropR,leftUp,rightUp,
    spray:cap((s.hit??9999)/346),left,right,pressure,delivery,stagger,covered,fatigue}
  const shake=flinch*3.8+fold*1.6+hurt*10+block*4+covered*1.8
  const trans=scene.reduce?.matches?0:1
@@ -773,6 +780,18 @@ export function paintRing(canvas,s={}){
   c.globalAlpha=1-pose
   pov(p,F,w)
   end()
+ }
+ // Keep the warning edge legible behind a player's raised glove, in
+ // particular when a body shot or an uppercut comes up from below.
+ // Follow the exact drawn contour, including during a shoulder fake.
+ if(F.highlight){
+  const {m,opacity,hue,rim}=F.highlight
+  c.save()
+  c.setTransform(m.a,m.b,m.c,m.d,m.e,m.f)
+  c.globalAlpha=.92*opacity
+  p.stroke(rim,15,'#06112bd1')
+  p.stroke(rim,7,hue)
+  c.restore()
  }
  if(!lobby&&s.contacts){
   for(const strike of [left,right]){

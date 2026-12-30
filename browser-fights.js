@@ -1,5 +1,11 @@
 // IndexedDB is scoped to this browser profile and origin. Opening the game
 // alone does not create a database or request any storage permissions.
+import {visitPages, eventPages, jsonWriter} from './tracking-pages.js?v=48'
+import {shareRemote, fullJournal} from './remote-journal.js?v=48'
+import {TrackingRescue} from './tracking-rescue.js?v=48'
+import {sessionOf, videoBytes, videoPlan, unchanged} from './recording-plan.js?v=48'
+export {videoBytes}
+export const rescues = new TrackingRescue()
 const stores = ['rounds', 'pages', 'clips', 'segments']
 const range = (...key) => IDBKeyRange.bound(key, [...key, []])
 let opening, lastStart = 0, pending = Promise.resolve(), latest
@@ -108,22 +114,18 @@ const busy = id => roundClips(id).some(c => c.status === 'REC' || c.status === '
 // Keep the existing Fight JSON layout for offline detector replay. Construct
 // large arrays in small pieces so long rounds never need one giant JSON string.
 function trackingBlob(meta, pages, videos) {
-    const clean = pages.at(-1)?.landed
-    const summary = clean ? {...meta.summary,clean} : meta.summary
-    const parts = [JSON.stringify({...meta, summary, clips: videos}).slice(0, -1)]
-    for (const key of ['frames', 'events', 'journal']) {
-      parts.push(',"' + key + '":[')
-      let separator = ''
-      for (const page of pages) {
-        const rows = page[key]
-        if (!rows.length) continue
-        parts.push(separator, JSON.stringify(rows).slice(1, -1))
-        separator = ','
-      }
-      parts.push(']')
-    }
-    parts.push('}')
-    return new Blob(parts, {type: 'application/json'})
+  const writer = jsonWriter(meta, videos, fullJournal)
+  for (const page of pages) writer.add(page)
+  return writer.finish()
+}
+export function loadEvents(id) {
+  return transact(['pages'], 'readonly', pages=>eventPages(pages,range(id)))
+}
+export async function trackingSaved(round) {
+  const {clips,...meta}=round
+  const writer = jsonWriter(meta, clips, fullJournal)
+  await transact(['pages'], 'readonly', pages=>{ visitPages(pages,range(meta.id),writer.add) })
+  return writer.finish()
 }
 function exportJSON(meta, pages, videos) {
   try { return download(trackingBlob(meta, pages, videos), basename(meta) + '.json') }
@@ -163,6 +165,7 @@ export class FightLog {
     if (!this.active) return
     this.lastFrame = {...snapshot(frame), detector: snapshot(detector), loggedAtMs: performance.now() - this.begin}
     this.page.frames.push(this.lastFrame)
+    shareRemote(this.page)
     this.frameCount++
     this.maybeFlush()
   }
@@ -196,15 +199,32 @@ export class FightLog {
   flush(force = false) {
     const save = this.save, page = this.page
     if (!page || !force && !page.frames.length && !page.events.length && !page.journal.length) return
-    const meta = {...this.meta}, part = this.pages.length
-    this.pages.push(page)
+    const meta = {...this.meta}, pages = this.pages, part = pages.length
+    pages.push(page)
     this.page = {frames: [], events: [], journal: []}
     this.lastFlush = performance.now()
     pending = pending.then(async () => {
-      if (save.failed || save.deleted) return
-      await checkpoint(meta, part, page)
-      if (meta.finishedAt) save.done = true
-    }).catch(() => { save.failed = true; this.onFailure?.(meta.id) })
+      if (save.deleted) return
+      if (!save.failed) {
+        try {
+          try { await checkpoint(meta, part, page) }
+          catch (e) {
+            // Retry one interrupted write. An aborted transaction has
+            // committed neither the metadata nor the page.
+            if (!['QuotaExceededError','UnknownError','AbortError'].includes(e?.name)) throw e
+            await checkpoint(meta, part, page)
+          }
+          if (meta.finishedAt) save.done = true
+        } catch {
+          save.failed = true
+          try { this.onFailure?.(meta.id) } catch {}
+        }
+      }
+      if (save.failed && meta.finishedAt) {
+        const videos = roundClips(meta.id).map(c => c.meta).filter(Boolean)
+        rescues.keep(meta, pages, videos)
+      }
+    }).catch(() => { save.failed = true })
   }
 
   finish(summary = {}) {
@@ -232,7 +252,7 @@ export class FightLog {
     if (this.save?.failed) return 'Tracking save failed · Export round now'
     if (!this.save) return 'This browser only'
     const states = roundClips(this.meta.id)
-    const video = !states.length ? 'No video' : busy(this.meta.id) ? 'Saving video' :
+    const video = !states.length ? this.meta.videoRemoved ? 'Video removed' : 'No video' : busy(this.meta.id) ? 'Saving video' :
       states.some(c => c.status === 'Error') ? 'Video save failed' : 'Silent video saved'
     return (this.save.done ? 'Tracking saved' : 'Saving tracking') + ' · ' + video
   }
@@ -264,10 +284,15 @@ export async function listRounds() {
 }
 
 export async function loadPages(id) {
-  return transact(['pages'], 'readonly', pages => {
-    const req = pages.getAll(range(id))
+  const pages = await transact(['pages'], 'readonly', store => {
+    const req = store.getAll(range(id))
     return () => req.result
   })
+  for (const page of pages) if (page.remote) {
+    page.journal = fullJournal(page)
+    delete page.remote
+  }
+  return pages
 }
 
 export async function loadVideo(clip) {
@@ -287,6 +312,7 @@ export async function deleteRound(id) {
     rounds.delete(id)
     for (const store of [pages, clips, segments]) store.delete(range(id))
   })
+  rescues.forget(id)
   for (const [key, value] of clips) if (value.roundId === id) clips.delete(key)
   if (latest?.meta.id === id) {
     latest.save.deleted = true
@@ -295,10 +321,43 @@ export async function deleteRound(id) {
   }
 }
 
+// Re-read the selection in the same transaction as the removals. If a
+// different tab changes even one clip, abort the whole operation. Never
+// touch the tracking pages, story save or the scores held by the round.
+export async function removeSessionVideo(rows) {
+  const {eligible, count} = videoPlan(rows)
+  await pending
+  if (!count || eligible.some(r => busy(r.id) || latest?.active && latest.meta.id === r.id)) {
+    throw Error('No finished videos selected')
+  }
+  await transact(['rounds', 'clips', 'segments'], 'readwrite', (rounds, videos, segments) => {
+    for (const row of eligible) {
+      const record = rounds.get(row.id)
+      const clips = videos.getAll(range(row.id))
+      clips.onsuccess = () => {
+        const saved = record.result
+        if (!unchanged(row, saved, clips.result)) {
+          videos.transaction.abort()
+          return
+        }
+        for (const clip of clips.result) {
+          videos.delete([row.id, clip.clipId])
+          segments.delete(range(row.id, clip.clipId))
+        }
+        rounds.put({...saved, videoRemoved: true}, row.id)
+      }
+    }
+  })
+  for (const row of eligible) {
+    for (const c of row.clips) clips.delete(c.clipId)
+    if (latest?.meta.id === row.id) latest.meta.videoRemoved = true
+  }
+  return count
+}
+
 async function exportSaved(round) {
-  const {clips: videos, ...meta} = round
-  const pages = await loadPages(meta.id)
-  return !!pages.length && exportJSON(meta, pages, videos)
+  const blob = await trackingSaved(round)
+  return !!blob && download(blob, basename(round)+'.json')
 }
 
 export async function downloadLast() {
@@ -321,9 +380,6 @@ function button(label, action) {
   return control
 }
 
-const sessionOf = r => r.settings?.format === 'career' && r.settings.careerId
-  ? r.settings.careerId + ':' + r.settings.session : ''
-export const videoBytes = rows => rows.reduce((n,r) => n + r.clips.reduce((s,c) => s + (c.bytes || 0),0),0)
 export const size = n => n < 1e9 ? (n/1e6).toFixed(1) + ' MB' : (n/1e9).toFixed(2) + ' GB'
 export async function spaceLeft() {
   try {
@@ -335,10 +391,10 @@ export async function archiveRows(rows, video, check, progress) {
   const key = rows.length && sessionOf(rows[0])
   if (!key || !rows.every(r => sessionOf(r) === key)) throw Error('Choose one session')
   const {sessionZip} = await import('./browser-archive.js')
-  const tracking = async ({clips, ...meta}) => {
-    const pages = await loadPages(meta.id)
-    if (!pages.length) throw Error('Tracking unavailable')
-    return trackingBlob(meta, pages, clips)
+  const tracking = async round => {
+    const blob = await trackingSaved(round)
+    if (!blob) throw Error('Tracking unavailable')
+    return blob
   }
   return sessionZip(rows, {video, check, progress, tracking, loadVideo})
 }
@@ -360,9 +416,54 @@ export function setupRecordings() {
   status.setAttribute('role', 'status')
   const filters = element('div', null, 'libraryActions filters')
   const backups = element('div', null, 'libraryActions')
-  dialog.append(head, info, space, filters, backups, status, list)
+  const recovery = element('section', null, 'recovery')
+  dialog.append(head, info, recovery, space, filters, backups, status, list)
   document.body.append(dialog)
   let preview, url, panelPlaying, revision = 0, timer
+  function showRescues() {
+    const n = rescues.size
+    for (const id of ['recordings', 'recapLibrary', 'pauseLibrary']) {
+      const link = get(id)
+      if (!link) continue
+      if (id === 'pauseLibrary') link.hidden = !n
+      link.textContent = n ? 'Save tracking (' + n + ')' : 'Recordings'
+      link.classList?.toggle('hasRescue', !!n)
+    }
+    recovery.hidden = !n
+    recovery.replaceChildren()
+    if (!n || !dialog.open) return
+    recovery.append(element('strong', 'Tracking could not be saved'),
+      element('p', 'Download these JSON files before closing or refreshing this tab. Only the latest ' +
+        rescues.limit + ' failed rounds are held here. These copies have no video and are separate from the ZIPs below.'))
+    for (const {meta} of [...rescues.entries.values()].reverse()) {
+      const s = meta.settings
+      const label = s.format === 'career' ? 'Story '+s.session+' / R'+s.round+' · ' : ''
+      const row = element('div', null, 'libraryActions')
+      const save = button('Save tracking', async () => {
+        const token = revision
+        save.disabled = true
+        save.textContent = 'Preparing…'
+        try {
+          const data = await rescues.blob(meta.id)
+          if (token !== revision || !dialog.open) return
+          download(data, basename(meta)+'-recovery.json')
+          save.textContent = 'Download again'
+          status.textContent = 'Recovery JSON prepared. Check your downloads.'
+        } catch {
+          save.textContent = 'Try again'
+          status.textContent = 'Could not prepare this copy. Check for the partial round below.'
+        } finally {
+          if (save.textContent === 'Preparing…') save.textContent = 'Save tracking'
+          save.disabled = false
+        }
+      })
+      row.append(element('small', label + new Date(meta.startedAt).toLocaleString() +
+        ' · '+meta.frameCount+' frames'), save)
+      recovery.append(row)
+    }
+  }
+  rescues.onChange = showRescues
+  showRescues()
   function reset() {
     revision++
     panelPlaying = null
@@ -496,7 +597,7 @@ export function setupRecordings() {
         toggle.disabled = true
         pane.textContent = 'Reading punches…'
         try {
-          const [{shotsIn,mountReview}, pages] = await Promise.all([import('./review-round.js?v=47'), loadPages(round.id)])
+          const [{shotsIn,mountReview}, pages] = await Promise.all([import('./review-round.js?v=48'), loadEvents(round.id)])
           if (token !== revision) { pane.hidden = true; toggle.textContent = 'Review punches'; return }
           mountReview(pane, shotsIn(pages), round, (i,t,player) => videoAction(round,round.clips[i],i,player,true,t), player => {
             if (panelPlaying === player) { reset(); status.textContent = '' }
@@ -508,7 +609,7 @@ export function setupRecordings() {
       actions.append(toggle)
       row.append(pane)
     }
-    if (!round.clips.length) row.append(element('small', 'No video saved'))
+    if (!round.clips.length) row.append(element('small', round.videoRemoved ? 'Video removed' : 'No video saved'))
     round.clips.forEach((clip, i) => {
       const panel = element('div', null, 'libraryActions')
       const label = 'Clip ' + (i + 1) + ' · ' + (clip.bytes / 1e6).toFixed(1) + ' MB' + (clip.complete ? '' : ' · Incomplete')
@@ -556,7 +657,6 @@ export function setupRecordings() {
         if (token !== revision || !dialog.open) throw Error('Cancelled')
       }
       const progress = (i,n) => { status.textContent = 'Preparing ZIP  ·  '+i+' / '+n }
-      const lock = v => { list.inert = v; filter.disabled = v; tracking.disabled = bundle.disabled = v }
       const cancel = button('Cancel export', () => { reset(); status.textContent = 'Export cancelled.'; lock(false); cancel.remove() })
       backups.append(cancel)
       lock(true)
@@ -576,6 +676,58 @@ export function setupRecordings() {
     const bundle = button('Video + tracking ZIP', () => zip(true))
     backups.append(tracking)
     if (bytes) backups.append(bundle)
+    function lock(v) {
+      list.inert = v
+      filter.disabled = tracking.disabled = bundle.disabled = v
+      if (plan.count) manage.disabled = v
+    }
+    const plan = videoPlan(rows)
+    if (!plan.count) return
+    const prompt = element('div', null, 'libraryConfirm videoRemoval')
+    const manage = button('Remove videos…', () => {
+      reset()
+      lock(true)
+      prompt.hidden = false
+      agree.checked = false
+      remove.disabled = true
+      cancel.focus()
+    })
+    manage.className = 'libraryDelete'
+    backups.append(manage, prompt)
+    prompt.hidden = true
+    const n = plan.count + (plan.count === 1 ? ' video' : ' videos')
+    const warning = 'Permanently remove ' + n + ' (' + size(plan.bytes) + ') from Story ' +
+      rows[0].settings.session + ' in this browser? Tracking, punch reviews and career progress stay.' +
+      (plan.kept ? ' Clips from unfinished recordings stay too.' : '')
+    const label = element('label')
+    const agree = element('input')
+    agree.type = 'checkbox'
+    label.append(agree, element('span', 'I have saved any videos I want to keep.'))
+    const cancel = button('Cancel', () => {
+      prompt.hidden = true
+      lock(false)
+      manage.focus()
+    })
+    const remove = button('Delete ' + n, async () => {
+      if (prompt.hidden || !agree.checked || remove.disabled || !dialog.open) return
+      const token = revision
+      cancel.disabled = remove.disabled = agree.disabled = true
+      status.textContent = 'Removing saved videos…'
+      try {
+        await removeSessionVideo(rows)
+        if (token !== revision || !dialog.open) return
+        await render(false, current)
+        if (token + 1 === revision && dialog.open) status.textContent = 'Video removed. Tracking, punch reviews and career progress kept.'
+      } catch {
+        if (token !== revision || !dialog.open) return
+        cancel.disabled = agree.disabled = false
+        cancel.onclick()
+        status.textContent = 'No videos removed. Reopen Recordings to check for changes.'
+      }
+    })
+    remove.className = 'libraryDelete'
+    agree.onchange = () => { remove.disabled = !agree.checked }
+    prompt.append(element('span', warning), label, cancel, remove)
   }
 
   async function render(review, current = '') {
@@ -585,6 +737,7 @@ export function setupRecordings() {
     list.replaceChildren()
     filters.replaceChildren()
     backups.replaceChildren()
+    showRescues()
     status.textContent = 'Checking this browser…'
     try {
       const rounds = await listRounds()
@@ -628,6 +781,7 @@ export function setupRecordings() {
     void render(review, current)
   }
   get('recordings').onclick = () => open(false)
+  if (get('pauseLibrary')) get('pauseLibrary').onclick = () => open(false)
   get('review').onclick = () => open(true)
   return (id,session) => open(false, id + ':' + session)
 }

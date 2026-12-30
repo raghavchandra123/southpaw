@@ -5,6 +5,19 @@ export function readingMs(line){
  const words=line.text.trim().split(/\s+/).length
  return clamp(1050+words*323+90*(line.text.match(/[.?!]/g)||[]).length,2520,19200)
 }
+// Leave enough time to read the actual next drill and its corner note.
+// Work time never comes out of recovery, even on the shortest setting.
+export function briefingMs(task, tip){
+ const words=(task+' '+tip).trim().split(/\s+/).length
+ return Math.max(5500,750+330*words)
+}
+export function speakChoices(options, cash){
+ return options.map((o,i)=>{
+  const amount=o.cost||o.effects?.cash
+  const price=o.cost>cash?' Unavailable.':amount?' '+(o.cost?'Costs ':'Pays ')+Math.abs(amount)+' pounds.':''
+  return (i?'Right. ':'Left. ')+o.label.replace(/([^.!?])$/,'$1.')+price
+ }).join(' ')
+}
 export class Interval{
  constructor(page,{seconds=0,automatic=true,tail=0}={}){
   this.where=page.where
@@ -44,8 +57,12 @@ export class Interval{
  tick(dt,speaking=false){
   if(this.ended||this.paused||!(dt>0)||!Number.isFinite(dt))return
   this.elapsed+=dt;this.offset+=dt
-  if(this.line&&this.offset>=this.duration&&(!speaking||this.offset>this.duration+5500))this.next()
-  if(this.ready&&this.auto&&!this.remaining&&this.offset>=this.tail)this.ended=true
+  // A device voice may read quite slowly. Bound a stuck speech engine,
+  // but don't cut a longer line off after the same fixed grace period.
+  const deadline=Math.max((this.line?this.duration:this.tail)+5500,this.speechUntil||0)
+  const talking=speaking&&this.offset<=deadline
+  if(this.line&&this.offset>=this.duration&&!talking)this.next()
+  if(this.ready&&this.auto&&!this.remaining&&this.offset>=this.tail&&!talking)this.ended=true
  }
 }
 
@@ -56,17 +73,19 @@ const visible=(v,conf=.57)=>v&&v[3]>=conf&&v[0]>=0&&v[0]<=1&&v[1]>=0&&v[1]<=1
 export class HandChoice{
  constructor(){this.reset()}
  reset(){
-  this.armed=false;this.rest=null;this.last=null
+  this.armed=false;this.rest=null;this.last=this.observed=null;this.stream=null;this.uncertain=0
   this.hold=null;this.side=null;this.progress=0;this.count=0
   this.note='Lower both hands into view'
  }
  update(m,t,allowBoth=false){
   const p=m?.p,a=m?.aspect
-  if(!Number.isFinite(t)||!Number.isFinite(a)||a<=0||![0,11,12,15,16].every(i=>visible(p?.[i]))){
+  if(!Number.isFinite(t)||!Number.isFinite(a)||a<=0||![0,11,12].every(i=>visible(p?.[i]))||
+     ![15,16].every(i=>visible(p[i],.42))){
    this.reset();return null
   }
-  if(this.last!=null&&(t<=this.last||t-this.last>190))this.reset()
-  this.last=t
+  const stream=m.streamId??null
+  if(this.last!=null&&(t<=this.observed||t-this.last>190||this.stream!==stream))this.reset()
+  this.observed=t;this.stream=stream
   const nose=p[0][1],width=Math.hypot((p[11][0]-p[12][0])*a,p[12][1]-p[11][1])
   if(width<.053||nose<.075){
    this.reset();this.note='Leave space above your head';return null
@@ -83,6 +102,18 @@ export class HandChoice{
   }
   if(!allowBoth&&high.every(Boolean)){this.reset();return null}
   const low=[15,16].map(i=>p[i][1]>nose+.09*width)
+  const side=high[0]&&low[1]&&aside(0)?0:high[1]&&low[0]&&aside(1)?1:high[0]&&high[1]&&allowBoth?2:null
+  // The wrist is still in view on the same side. Skip one or two
+  // borderline confidence samples, without crediting time across the gap.
+  if(!visible(p[15])||!visible(p[16])){
+   if(this.armed&&this.last!=null&&t-this.last<=135&&this.uncertain<2&&
+      (this.side===null||this.side===side)){
+    this.uncertain++
+   }else this.reset()
+   return null
+  }
+  if(this.uncertain&&this.hold!=null)this.hold+=t-this.last
+  this.uncertain=0;this.last=t
   if(low.every(Boolean)){
    this.hold=this.side=null;this.progress=this.count=0
    this.rest??=t
@@ -91,7 +122,6 @@ export class HandChoice{
    return null
   }
   this.rest=null
-  const side=high[0]&&low[1]&&aside(0)?0:high[1]&&low[0]&&aside(1)?1:high[0]&&high[1]&&allowBoth?2:null
   if(!this.armed||side===null||side!==this.side){
    this.hold=null;this.side=null;this.progress=this.count=0
    if(!this.armed||side===null)return null

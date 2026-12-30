@@ -261,3 +261,6 @@ body:not([data-story=true]) :is(#saveWarning,#pauseWarning),body:is([data-mode=l
 #opening i{margin:.26em .08em 0;overflow:hidden;transform:skew(-16deg);background:#33485a}
 #opening b{height:.37em;transform-origin:left;background:currentColor}
 body:not([data-mode=play]) #opening{display:none}
+#roundBar:has(#padStatus:not([hidden])){display:grid;grid-template-columns:auto auto auto;column-gap:1.2em;row-gap:.32em;width:max-content;max-width:96vw;text-align:center}
+#padStatus{grid-column:1/-1;color:var(--ice);font-size:.91em;white-space:normal;text-wrap:balance}
+@media(max-width:480px){#roundBar:has(#padStatus:not([hidden])){font-size:clamp(9px,2.36vw,12px);column-gap:.75em}}

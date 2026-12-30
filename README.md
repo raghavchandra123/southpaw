@@ -1,6 +1,6 @@
 # Southpaw
 
-[Play The Long Count](https://raghavchandra123.github.io/southpaw/?v=47#story) · [Free sparring](https://raghavchandra123.github.io/southpaw/?v=47#free) · [Live tutorial](https://raghavchandra123.github.io/southpaw/?v=47#tutorial)
+[Play The Long Count](https://raghavchandra123.github.io/southpaw/?v=48#story) · [Free sparring](https://raghavchandra123.github.io/southpaw/?v=48#free) · [Live tutorial](https://raghavchandra123.github.io/southpaw/?v=48#tutorial)
 
 A solo shadowboxing game for a laptop or projector, with a phone or computer as the camera. Open it in a recent desktop browser. There is no installation, account or separate server to set up.
 
@@ -18,13 +18,14 @@ Play as Danny Mercer in a fictional boxing drama set in East London. Your result
 There are 40 sessions, 400 rounds and 360 recovery breaks. Defaults give 13 hours 20 minutes of boxing, six hours of scheduled recovery and 20 minutes of countdowns. Including the scenes outside those intervals, allow roughly 20 hours for one career. Your pace, decisions, pauses and skips affect the actual length.
 
 * **Intervals** changes work time from 60 to 180 seconds and recovery from 30 to 120 seconds. Choose automatic starts or **Wait for me**. Adaptive difficulty starts on Easy. A run of completed contests at the same difficulty can move you up or down between sessions. Easy, Club and Pro can also be locked in manually.
-* **Between rounds**, watch the scene, make a choice or review a slow-motion exchange. Lower both hands into view, then hold one high beside your head for a second to choose that side. Hold both high to skip dialogue or start early. You can click instead. Decisions wait for an answer even when recovery runs out. On the pads, an orange cross shows where a missed punch went. Optional read-aloud requires a local English voice.
+* **Between rounds**, watch the scene, make a choice or review a slow-motion exchange. Lower both hands into view, then hold one high beside your head for a second to choose that side. Hold both high to skip dialogue or start early. You can click instead. Decisions wait for an answer even when recovery runs out. On the pads, an orange cross shows where a missed punch went. Optional read-aloud covers dialogue, choices and the next drill. It requires a local English voice.
+* **Pad work** rewards clean contacts at different heights. Hit the centre of a head pad for a high mark and a chest or body pad for a low one. For one-twos, link opposite hands on opposite pads within one second. For changes of level, change both your punch height and the pad height. Hit the required count and the displayed clean percentage. Once the target is earned, the rest of that round is yours to experiment with.
 * **Career** shows saved results and your dialogue history. **Locker** has cosmetic glove designs you can buy with in-game earnings or unlock through training. Equipment has no scoring advantage.
 * **Saves** manages three careers. The game saves completed rounds and choices locally. Leaving an unfinished round lets you restart it. Export a backup before switching browsers, clearing site data or changing computers. A career backup is separate from the camera recordings.
 
 ## In the ring
 
-Free sparring offers 33 opponents and 60, 90 or 180 second rounds. **Surprise me** rotates through all opponents before repeating, while the game page stays open. Look for feints, changes of rhythm and openings after an attack. The first-person gloves follow your tracked hands and animate each strike. The bar under the clock shows your counter window after a block or evasion. Opponents can time a return against several repeated dips or slips on the same beat. A punch already in motion keeps its timing. Aim at eye level for the head or lower for the chest and body. A shot can also miss or hit a glove or forearm.
+Free sparring offers 33 opponents and 60, 90 or 180 second rounds. **Surprise me** rotates through all opponents before repeating, while the game page stays open. Look for feints, changes of rhythm and openings after an attack. The first-person gloves follow your tracked hands and animate each strike. Rivals start with different guards, positions and timing. Watch which glove comes forward when a switch hitter turns their shoulders. The bar under the clock shows your counter window after a block or evasion. Opponents can time a return against several repeated dips or slips on the same beat. A punch already in motion keeps its timing. Aim at eye level for the head or lower for the chest and body. A shot can also miss or hit a glove or forearm.
 
 **Marks** decide a scored round at the bell. Clean hits earn one, clean counters and committed shots from a set guard earn two. Meet the displayed clean-hit minimum. Percentage damage breaks a tie. Separate points track your personal best. In Story, a knockdown advantage wins that round 10 to 8 and you continue to the bell. Otherwise a round scores 10 to 9. Training drills have their own goals.
 
@@ -41,6 +42,10 @@ Camera processing runs in the browsers. The model and WebAssembly runtime load f
 Tracking and silent video are recorded by default in the game browser's IndexedDB. No audio is captured. Recording can include setup, rest and pauses. With pose-only phone fallback the computer can save tracking but has no video to record. Stop the phone camera on the phone when finished. No gameplay, choices, logs or recordings are uploaded to a server by the game.
 
 **Recordings** lets you review shots, see the estimated contact location, download individual rounds or a session ZIP, and delete recordings. When silent video is available, the shot review can seek to an approximate point in the clip. The short highlights during breaks use replayed game graphics. They do not need a recorded video.
+
+To reclaim space, choose one Story session in **Recordings**, download any video you want to keep, then select **Remove videos** and confirm. This keeps the scores, shot reviews, tracking and career. Partial clips and unfinished rounds are excluded.
+
+If browser storage fails, look for **Save tracking** in the pause menu, session summary or lobby. Download each recovery JSON before refreshing or closing that tab. Up to 18 failed rounds can be held temporarily. These files contain tracking only. Any video that saved is listed separately under Recordings.
 
 At the requested video rate of 2.2 Mbps, plan on about 1 GB per hour of video plus tracking data. Actual encoder output and browser quotas vary. Browsers may evict local data. Export what you want to keep and delete old recordings to free space.
 

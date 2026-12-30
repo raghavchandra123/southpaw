@@ -1,7 +1,8 @@
 import {SparWork,work} from './camp.js'
 import {scored} from './judging.js'
-import {Bout} from '../rivals.js?v=47'
-import {training} from '../equipment.js'
+import {Bout} from '../rivals.js?v=48'
+import {training} from '../equipment.js?v=48'
+import {punchGap,padGoal,updatePads,outstanding} from './pads.js?v=48'
 
 export const stations={
  bag:{label:'Heavy bag',goal:'Land clean shots anywhere on the bag. Let it swing.',units:'clean'},
@@ -32,6 +33,7 @@ export class WorkoutRound extends Bout{
   this.opponentMemory=rematch||null
   this.place=spec.place||'gym'
   this.padCount=0
+  this.pad=padGoal(kind,this.seconds)
   this.dropsFor=0;this.dropsAgainst=0
   if(this.practice){
    this.change('stalk',this.end+1,[false,false])
@@ -45,6 +47,10 @@ export class WorkoutRound extends Bout{
   const n=this.spar.value
   this.spar.apply(type,e)
   if(this.spar.value>n)super.emit('training',{value:this.spar.value,goal:this.goal,kind:'spar',focus:this.spar.focus,credited:true})
+ }
+ resume(){
+  this.previous=null
+  super.resume()
  }
  get equipment(){
   if(!this.practice)return
@@ -62,7 +68,7 @@ export class WorkoutRound extends Bout{
   return this.progression
  }
  get task(){return {value:this.achieved,goal:this.judged?this.card.them:this.goal,label:this.station.units,
-   needMoves:this.needMoves,moves:this.evades}}
+   needMoves:this.needMoves,moves:this.evades,...(this.pad?{pad:{...this.pad}}:{})}}
  cover(){
   const m=this.opponentMemory
   if(m&&this.opponentStamina>25&&this.random()<.28){
@@ -109,19 +115,23 @@ export class WorkoutRound extends Bout{
   if(shot?.type!=='punch')return
   if(shot.weak||shot.missed||shot.blocked||!shot.contact||shot.braced){
    this.previous=null
+   updatePads(this,shot,null,false)
    return
   }
   this.padCount++
   const prev=this.previous
-  const validPair=prev&&prev.hand!==shot.hand&&prev.contact.pad!==shot.contact.pad&&shot.at-prev.at<=1000
-  const ok=this.kind==='pair'?validPair:this.kind==='ladder'?prev&&prev.zone!==shot.zone:true
+  const validPair=prev&&prev.hand!==shot.hand&&prev.contact.pad!==shot.contact.pad&&punchGap(prev,shot)<=1000.01
+  const ok=this.kind==='pair'?validPair:this.kind==='ladder'?
+   prev&&prev.zone!==shot.zone&&Math.abs(prev.aim.y-shot.aim.y)>=.24:true
   if(ok)this.progression++
+  const made=updatePads(this,shot,prev,!!ok)
   this.previous=this.kind==='pair'&&ok?null:shot
   if(this.kind==='bag'){
    const impulse=(shot.hand==='left'?1:-1)*clamp(shot.damage*42,55,210)
    this.velocity=clamp(this.velocity+impulse,-480,480)
   }
-  this.emit('training',{value:this.progression,goal:this.goal,kind:this.kind,credited:!!ok,hand:shot.hand,zone:shot.zone})
+  const pending=this.progression>=this.goal?outstanding(this.pad):''
+  this.emit('training',{value:this.progression,goal:this.goal,kind:this.kind,credited:!!ok,hand:shot.hand,zone:shot.zone,made,pending})
  }
  // A workout keeps its length. A knockdown wins an extra point on a
  // ten point card, then there is a short reset. A retired round earns
@@ -140,14 +150,14 @@ export class WorkoutRound extends Bout{
   }
   super.finish(reason)
   if(reason==='bell'){
-   if(!this.judged)this.won=this.achieved>=this.goal&&this.evades>=this.needMoves
+   if(!this.judged)this.won=this.pad?.qualified??(this.achieved>=this.goal&&this.evades>=this.needMoves)
    else if(this.dropsFor!==this.dropsAgainst)this.won=this.dropsFor>this.dropsAgainst
    this.events.at(-1).won=this.won
   }
  }
  summary(){
   const base=super.summary()
-  const made=this.judged?this.won:this.achieved>=this.goal&&this.evades>=this.needMoves
+  const made=this.judged?this.won:this.pad?.qualified??(this.achieved>=this.goal&&this.evades>=this.needMoves)
   return {...base,kind:this.kind,round:this.number,won:this.reason!=='retired'&&made,
    focus:this.spar?.focus||null,plan:this.plan,place:this.place,objective:this.task,rematch:this.opponentMemory,dropsFor:this.dropsFor,dropsAgainst:this.dropsAgainst}
  }
@@ -164,7 +174,7 @@ export function resultFor(summary,ms){
  const memory=clean.length>=6&&head/clean.length>.72?'high':
   clean.length>=5&&Math.max(left,right)/clean.length>.73?(left>right?'left':'right'):
   cleanCounter>=3?'counter':s.attacks>=6&&s.defended-s.evades>.7*s.attacks?'shell':null
- return {won:!!s.won,needMoves:s.objective?.needMoves||0,focus:s.focus||null,minimum:s.card?.needed||0,judgeYou:s.card?.you||0,judgeThem:s.card?.them||0,reason:s.reason,kind:s.kind,vs:s.rival,goal:s.objective?.goal,value:s.objective?.value,
+ return {...(s.objective?.pad?{pad:s.objective.pad}:{}),won:!!s.won,needMoves:s.objective?.needMoves||0,focus:s.focus||null,minimum:s.card?.needed||0,judgeYou:s.card?.you||0,judgeThem:s.card?.them||0,reason:s.reason,kind:s.kind,vs:s.rival,goal:s.objective?.goal,value:s.objective?.value,
   dropsFor:s.dropsFor||0,dropsAgainst:s.dropsAgainst||0,points:s.score,clean:clean.length,left,right,head,body,chest,braced:s.bracedHits,touches:s.lightHits,
   landed:s.landed,blocked:s.blocked,miss:s.missed,thrown:s.thrown,counters:cleanCounter,guarded:s.defended,
   evades:s.evades,attacks:s.attacks,taken:s.hitsTaken,combo:s.comboBest,breaks:s.guardBreaks,

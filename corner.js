@@ -1,12 +1,12 @@
 // Tendencies shared with each boxer's scouting notes. Frequency modifiers
 // never change contact, damage, player stamina, or an attack already shown.
 export const signatures={
- flint:{highHook:.2,doubles:.16},
+ flint:{highHook:.2,doubles:.16,firstHook:.22,secondJab:.42},
  vex:{side:1,width:1.12,moveAfter:1},
  rook:{ambush:true,draw:.14},
  atlas:{lowJab:.3,lowDelay:3900},
  vale:{switch:1,third:.2},
- reece:{repeat:.8,doubles:.25,secondJab:.8},
+ reece:{repeat:.8,doubles:.25,secondJab:.8,firstHook:.07,leadChance:.87},
  marcus:{draw:.19,switch:.6,jump:.18,width:1.21},
  gate:{showGap:true,draw:.16},
  albie:{secondJab:.6,walk:.88},
@@ -28,7 +28,7 @@ export const signatures={
  tony:{walk:.66,doubles:.06},
  mace:{lowDelay:3650,highHook:.65,doubles:.22},
  lev:{ambush:true,highHook:.3,firstHook:.54},
- dari:{switch:.94,doubles:.17,third:.11},
+ dari:{switch:.94,doubles:.17,third:.11,jump:.12,width:1.22,firstHook:.10,leadChance:.92},
  santi:{moveAfter:1,width:1.24},
  bird:{third:.23,walk:.87},
  north:{ambush:true,delay:.1,draw:.14},
@@ -62,6 +62,26 @@ const plans={
  press:'He’s behind and coming forward. Let him walk onto your jab.',
  outside:'He can afford to stay outside. Pick a spot and wait.'
 }
+const watching={
+ flint:['Expect him to stay in range after the jab.','Get your guard back before the second shot.','A jab as he winds up can break his rhythm.'],
+ vex:['Keep the jab short when he steps away.','The centre of his chest moves less than his head.','Let him finish the step before you commit.'],
+ rook:['If he flinches, wait for the glove to come forward.','He wants you reaching. A single jab is enough.','Take the gap after his counter. Get your guard back.'],
+ atlas:['Watch his level. A blue glove is coming in low.','Keep one elbow tucked when he steps in close.','Slip the low shot and look for the high return.'],
+ vale:['Watch which glove comes forward as he changes stance.','His lead can change. Check it after each exchange.','Cover up after a pair. He can throw a third.']
+}
+const pressureNotes={
+ press:['He needs the marks. Make him reach.','He’s chasing you. Look for a gap after the second shot.'],
+ outside:['He has the lead. Catch him as he comes back in.','He can sit on that lead. Open with the jab.']
+}
 export function scouting(r,fighter){
- return plans[r.plan]||tendencies[r.rematch]||fighter.tip
+ const n=r.fightRound||0,plan=plans[r.plan],memory=tendencies[r.rematch]
+ if(!n)return plan||memory||fighter.tip
+ // Introduce his habit before talking about how the card has changed.
+ if(n===1)return fighter.tip
+ if(r.plan==='chase'||r.plan==='protect')return plan
+ if(n%4===2&&memory)return memory
+ if(plan&&n%2===1)return n===3?plan:pressureNotes[r.plan]?.[Math.floor((n-5)/2)%2]||plan
+ if(n===5||n===9)return fighter.tip
+ const notes=watching[fighter.style]
+ return notes?.[(n-2)%notes.length]||fighter.tip
 }

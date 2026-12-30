@@ -1,6 +1,6 @@
 // The host records only the video track. Never pass the microphone, signaling
 // details or the original stream to the encoder or the storage layer.
-import {saveClip, reportClip} from './browser-fights.js?v=47'
+import {saveClip, reportClip} from './browser-fights.js?v=48'
 
 const formats = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1.42E01E', 'video/mp4']
 const maxBacklog = 16 * 1024 * 1024

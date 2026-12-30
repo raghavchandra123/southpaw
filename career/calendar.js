@@ -1,7 +1,7 @@
 import {sparFocus,work} from './camp.js'
-import {fightPlan} from '../corner.js'
+import {fightPlan} from '../corner.js?v=48'
 import {fighters,opponent} from '../fighters.js'
-import {stations} from './round.js?v=47'
+import {stations} from './round.js?v=48'
 
 // No scene text is loaded onto the calendar. A future opponent, venue and
 // contract can depend on a choice made just before the opening bell.
@@ -133,6 +133,8 @@ export function roundSpec(s){
  // Retry the same scheduled round with the same initial conditions.
  const focus=kind==='spar'?e.n===1?'open':sparFocus(s.reports.reduce((n,r)=>n+(r.kind==='spar'),0)):null
  return {rival:who,kind,focus,seconds:s.seconds,number:s.round+1,seed:a>>>0,pattern:(a>>>0)%23,
+  intro:e.n===1&&level==='amateur',
+  fightRound:kind==='fight'?s.round-e.work.length+1:0,
   plan:kind==='fight'?fightPlan(s.round?s.reports.slice(-s.round):[],e.fights):null,
   rematch:last?.memory||null,level,place:kind==='fight'?venue(s):'gym',
   title:kind==='fight'?opponent(who).name:stations[kind].label}

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=46"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=47"><link rel="preload" href="./art/cover.webp" as="image"></head>
+<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=48"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=48"><link rel="preload" href="./art/cover.webp" as="image"></head>
 <body data-mode="lobby" data-story="true">
 <canvas id="ring" aria-hidden="true"></canvas>
 <div id="cover" aria-hidden="true"></div><div id="vignette"></div><div id="glow"></div>
@@ -60,7 +60,7 @@
 <div id="lessonHint"></div>
 <div id="lessonMeter"><div id="lessonFill"></div></div>
 </div><div id="lessonTarget" hidden></div>
-<div id="roundBar" hidden><span id="roundIndex"></span><span id="roundAim"></span><span id="roundValue"></span></div>
+<div id="roundBar" hidden><span id="roundIndex"></span><span id="roundAim"></span><span id="roundValue"></span><span id="padStatus" hidden></span></div>
 <div id="top">
 <div><div class="split"><b>YOU</b><span id="points"></span></div><div class="meter" id="you"><div id="health"></div></div><div class="fuel"><div id="energy"></div></div></div>
 <div id="clock"></div>
@@ -120,7 +120,7 @@
    <h3>Session history</h3><div id="pastNights"></div>
   </section>
   <section id="tempoTab" hidden>
-   <div class="settings"><label>Rounds<select id="workFor"></select></label><label>Recovery<select id="recoverFor"></select></label></div>
+   <div class="settings"><label>Rounds<select id="workFor"></select></label><label>Minimum recovery<select id="recoverFor"></select></label></div>
    <div class="settings"><label>Difficulty<select id="campLevel"><option value="story">Adaptive</option><option value="amateur">Easy</option><option value="club">Club</option><option value="pro">Pro</option></select></label><label>Next round<select id="autoplay"><option value="yes">Automatic</option><option value="no">Wait for me</option></select></label></div>
    <p id="estimate"></p>
    <p>Recovery is a minimum. Unanswered decisions wait for you. You can skip the rest or pause at any time.</p>
@@ -163,5 +163,5 @@
 <small id="cameraHelp">Camera rounds are saved in this browser.</small>
 <div class="row"><button id="dismiss" class="primary">Got it</button><button id="last">Export last round</button></div></dialog>
 <dialog id="break"><div class="tag">Time out</div><h2>In your corner</h2><p><span id="restNote"></span> Catch your breath. The clock is stopped. <span id="pausedCam">Silent recording continues when available.</span></p>
-<p id="pauseWarning" hidden></p><button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="skip" hidden>Skip step</button><button id="end">End round</button></div></dialog>
-<script type="module" src="./fight.js?v=47"></script></body></html>
+<p id="pauseWarning" hidden></p><button id="pauseLibrary" hidden>Save tracking</button><button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="skip" hidden>Skip step</button><button id="end">End round</button></div></dialog>
+<script type="module" src="./fight.js?v=48"></script></body></html>

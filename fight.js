@@ -1,29 +1,30 @@
 import {counterLead,projectedWindow} from './counter-time.js'
-import {snapshot} from './map-log.js?v=46'
+import {snapshot} from './map-log.js?v=48'
 import {RingHistory} from './ring-history.js?v=47'
 import {levels} from './spar.js?v=47'
-import {Bout,rivals} from './rivals.js?v=47'
+import {Bout,rivals} from './rivals.js?v=48'
 import {fighters,opponent,drawOpponents} from './fighters.js'
 import {GloveTracker,coverage} from './gloves.js'
-import {Book,lineTag} from './career/book.js?v=47'
-import {Director} from './career/director.js?v=47'
+import {Book,lineTag} from './career/book.js?v=48'
+import {Director} from './career/director.js?v=48'
 import {Score,selection} from './career/sound.js'
-import {card,roundSpec,nextName} from './career/calendar.js?v=47'
-import {begin,settle,closeNight,scorecard,ending} from './career/career.js?v=47'
+import {card,roundSpec,nextName} from './career/calendar.js?v=48'
+import {begin,settle,closeNight,scorecard,ending} from './career/career.js?v=48'
 import {showCard} from './career/judging.js'
-import {WorkoutRound,resultFor} from './career/round.js?v=47'
+import {padProgress} from './career/pads.js?v=48'
+import {WorkoutRound,resultFor} from './career/round.js?v=48'
 import {LiveLesson,reasons} from './tutorial.js?v=47'
 import {Hands,version} from './current.js'
 import {Shots,toRing} from './strikes.js'
-import {paintRing} from './arena.js?v=47'
-import {RoundTape} from './career/tape.js?v=47'
+import {paintRing} from './arena.js?v=48'
+import {RoundTape} from './career/tape.js?v=48'
 import {StreamTime} from './stream-time.js'
 import {PixelReceiver} from './pixel-receiver.js'
-import {MacCamera} from './mac.js?v=47'
+import {MacCamera} from './mac.js?v=48'
 import {CornerAudio} from './corner-audio.js'
 import {Crowd} from './crowd.js'
-import {SessionRecorder} from './browser-record.js?v=47'
-import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings,spaceLeft,size} from './browser-fights.js?v=47'
+import {SessionRecorder} from './browser-record.js?v=48'
+import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings,spaceLeft,size} from './browser-fights.js?v=48'
 import {desktopLink} from './pair-desktop.js'
 
 let sessionRecordings
@@ -970,14 +971,18 @@ function handleEvents(){
    transient(e.for?'Knockdown!':'Down · Reset',e.for?'var(--gold)':'var(--hot)',1300)
    audio.play(e.for?'streak':'hurt')
   }
-  if(e.type==='training'&&!e.credited){
-   if(e.kind==='pair')transient('Other pad\n'+(e.hand==='left'?'Right hand':'Left hand'),'var(--ice)',620)
-   if(e.kind==='ladder')transient('New height','var(--ice)',680)
-  }
-  if(e.type==='training'&&e.credited){
-   const made=e.value===e.goal
-   if(made)audio.play('win')
-   if(made||['pair','ladder'].includes(e.kind))transient(made?'Target made!':e.value+' / '+e.goal,'var(--ice)',made?980:600)
+  if(e.type==='training'){
+   const made=e.made??(e.credited&&e.value===e.goal)
+   if(made){
+    audio.play('win')
+    transient('Target made!','var(--ice)',980)
+   }else if(e.pending&&t-(game.lastPadHint??-Infinity)>3200){
+    game.lastPadHint=t
+    transient(e.pending.replace(' · ','\n'),'var(--gold)',1200)
+   }else if(e.credited){
+    if(e.kind==='pair'||e.kind==='ladder')transient(e.value+' / '+e.goal,'var(--ice)',600)
+   }else if(e.kind==='pair')transient('Other pad\n'+(e.hand==='left'?'Right hand':'Left hand'),'var(--ice)',620)
+   else if(e.kind==='ladder')transient('New height','var(--ice)',680)
   }
   if(e.type==='lessonPass')audio.play('streak')
   if(e.type==='end'){finish();return}
@@ -1125,6 +1130,8 @@ function command(t){
   const s=book.s,fight=game.kind==='fight',task=game.task
   text('roundIndex','R'+(s.round+1)+' / '+card(s).total)
   text('roundAim',fight?game.heading:game.station.label)
+  $('padStatus').hidden=!task.pad
+  if(task.pad)text('padStatus',padProgress(task.pad))
   if(fight){
    const net=game.dropsFor-game.dropsAgainst
    text('roundValue',game.scoreLine+(net?'  /  KD '+(net>0?'+':'')+net:''))
@@ -1166,8 +1173,9 @@ function showPose(){
  const gloves=mitts.read(now())
  hands.forEach((el,i)=>{
   const hand=gloves[i]
-  el.classList.toggle('up',!!pose?.guard?.[i])
-  const desc=pose?.coverage?.tight?' Tight':pose?.coverage?.low?.[i]?' Ribs':keys?'':!hand?' ?':hand.y<-.17?' High':hand.y<.37?' Face':hand.y<1.07?' Chest':' Low'
+  const visible=keys||!!hand
+  el.classList.toggle('up',visible&&!!pose?.guard?.[i])
+  const desc=!visible?' ?':pose?.coverage?.tight&&(keys||gloves.every(Boolean))?' Tight':pose?.coverage?.low?.[i]?' Ribs':keys?'':hand.y<-.17?' High':hand.y<.37?' Face':hand.y<1.07?' Chest':' Low'
   el.textContent=(i?'R':'L')+desc
  })
  text('info',keys?'KEYBOARD':!feed?'Camera off':pose?.framing||liveFps+' fps'+(lagRing.length>=4?' · ~'+Math.round(med(lagRing))+' ms':''))
@@ -1244,7 +1252,7 @@ function draw(t){
  state.fighter=game?.fighter?.id||(tutorial?'rook':freePick)
  state.gloves=input==='keys'?null:mitts.read(t)
  state.ownKit=book.s.kit
- if(game)Object.assign(state,{equipment:game.equipment,stepX:game.stepX,slipX:game.slipX,leftStyle:styles.left,rightStyle:styles.right,attackHand:game.attackHand,attackKind:game.attackKind,phase:game.phase,pressure:game.pressure,opponentGuard:game.opponentGuard,opponentStamina:game.opponentStamina})
+ if(game)Object.assign(state,{equipment:game.equipment,lead:game.lead,stepX:game.stepX,slipX:game.slipX,leftStyle:styles.left,rightStyle:styles.right,attackHand:game.attackHand,attackKind:game.attackKind,phase:game.phase,pressure:game.pressure,opponentGuard:game.opponentGuard,opponentStamina:game.opponentStamina})
  for(const k of Object.keys(age))state[k]=Math.max(0,t-age[k])
  const painted={...state,contacts,...reaction}
  targets=paintRing($('ring'),painted);lastPaint=t

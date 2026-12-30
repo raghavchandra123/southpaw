@@ -1,4 +1,4 @@
-import {signatures} from './corner.js'
+import {signatures} from './corner.js?v=48'
 import {HeadRhythm} from './footwork.js?v=47'
 import {RingMemory} from './reads.js'
 import {opponent} from './fighters.js'
@@ -43,8 +43,26 @@ export class Bout extends Spar{
   this.lastUpper=this.lastLow=-Infinity
   this.stepX=0;this.slipX=0;this.lastAttack=null
   this.tendency=this.random()<.5?'rush':'draw'
-  this.change('stalk',this.range(1490,2280),[false,false])
-  this.adaptAt=this.until*.66
+  this.openRound(!!opts.intro)
+ }
+ openRound(intro){
+  // Set a position and a guard, never a scheduled hit. The player can
+  // already attack, discourage a feint or interrupt the first windup.
+  const p=this.profile,h=this.habit,attack=this.pursuit||!this.protect&&this.tendency==='rush'
+  const side=h.side&&this.random()<.78?h.side:this.random()<.5?-1:1
+  const wait=(800+this.range(...p.wait))*(h.walk||1)*(this.protect?1.12:attack?.91:1.06)
+  const start=clamp(wait*(.75+this.cfg.pace*.25),intro?1660:this.level==='pro'?980:1190,2700)
+  const shell=this.random()<clamp(.16+p.guard+this.cfg.cover*.28+(this.protect?.24:attack?-.09:0),.04,.62)
+  const trap=h.trap&&this.intent<.65
+  const open=trap||this.random()<(attack?.29:.13)
+  const guard=trap?covers(opposite(this.lead)):shell?[true,true]:open?[false,false]:
+    covers(this.random()<.68?opposite(this.lead):this.lead)
+  this.change('stalk',start,guard)
+  this.stepX=side*p.step*(h.width||1)*this.range(.29,1.05)*(intro?.62:this.protect?1.15:1)
+  this.bait=!intro&&this.random()<(p.feint+(h.draw||0))*(attack?.62:1.1)
+  this.openLow=!intro&&this.random()<(this.rival==='atlas'?.45:p.body*.68)
+  this.adaptAt=this.until*this.range(.42,.77)
+  this.opening={guard:[...guard],step:this.stepX,lead:this.lead,duration:this.until}
  }
  // Health resolves knockouts. Judges value clean work, including a
  // properly placed light jab for which the lens sees little body drive.
@@ -167,7 +185,8 @@ export class Bout extends Spar{
  chooseHand(){
   if(this.attackSeries)return this.random()<(this.habit.repeat??(this.rival==='flint'?.40:.18))?this.attackHand:opposite(this.attackHand)
   if(this.guard[0]!==this.guard[1]&&this.random()<.73)return this.guard[0]?'right':'left'
-  return this.random()<.64?this.lead:opposite(this.lead)
+  const bias=this.habit.leadChance??(this.rival==='vale'?.86:.67)
+  return this.random()<bias?this.lead:opposite(this.lead)
  }
  feint(){
   this.lastFeint=this.time
@@ -183,13 +202,13 @@ export class Bout extends Spar{
   const hand=rhythm?rhythm.hand:fake&&this.random()<.74?opposite(this.attackHand):this.chooseHand()
   const high=this.shell>.7&&(this.unanswered>=2||this.opponentMemory==='shell')
   const canGoLow=this.time-this.lastLow>(h.lowDelay??(this.rival==='atlas'?4100:6600))&&this.attacks>0
-  const body=canGoLow&&this.random()<p.body+(high?.33:0)+(follow&&before==='straight'?(h.lowJab??.14):0)
+  const body=this.openLow&&!this.lastAttack||canGoLow&&this.random()<p.body+(high?.33:0)+(follow&&before==='straight'?(h.lowJab??.14):0)
   // Slips beat straights. If the player lives on slips, mix in more hooks.
   const hooks=p.hook+(rhythm?.38:0)+(this.slips>=2&&this.slips/this.attacks>.33?.25:0)+
    this.fighter.hook+(follow&&before==='straight'?.16:0)-(this.lastAttack==='hook'?.2:0)
   const bias=follow&&before==='body'?(h.highHook||0):0
   const jab=follow&&this.random()<(h.secondJab||0)
-  const hookChance=this.attacks===0&&h.firstHook?h.firstHook:hooks+bias
+  const hookChance=!this.lastAttack&&h.firstHook?h.firstHook:hooks+bias
   const upper=this.level!=='amateur'&&this.attacks>=2&&this.time-this.lastUpper>7300&&
    this.random()<(this.rival==='flint'||this.rival==='atlas'?.23:.13)+(high?.27:0)+
     (this.evades-this.slips>=3?.23:0)+(follow?.07:0)
@@ -206,7 +225,7 @@ export class Bout extends Spar{
   const read=this.motionBeat.plan(this.time,ms,kind==='uppercut'?floor+230:floor,1630,this.intent)
   this.change('windup',read?.duration??ms,fake&&h.showGap?[false,false]:covers(opposite(hand)))
   this.opponentStamina=Math.max(0,this.opponentStamina-(kind==='hook'?17:13))
-  this.emit('windup',{hand,kind,duration:this.until-this.start,follow,series:this.attackSeries,afterFeint:fake,readBeat:!!rhythm,readMove:!!read})
+  this.emit('windup',{hand,kind,lead:this.lead,duration:this.until-this.start,follow,series:this.attackSeries,afterFeint:fake,readBeat:!!rhythm,readMove:!!read})
  }
  defend(){
   super.defend()
@@ -245,5 +264,5 @@ export class Bout extends Spar{
   if(this.phase==='recover'&&this.follow&&this.opponentStamina>18){this.windup();return}
   this.stalk()
  }
- summary(){return {...super.summary(),card:{...this.card},rival:this.fighter.id,tactics:this.rival}}
+ summary(){return {...super.summary(),card:{...this.card},rival:this.fighter.id,tactics:this.rival,opening:this.opening}}
 }

@@ -1,15 +1,16 @@
 import {ruling,roundPoints,scored} from './judging.js'
-import {setting} from './cuts.js?v=47'
-import {validRoute} from './script/index.js?v=47'
+import {setting} from './cuts.js?v=48'
+import {validRoute} from './script/index.js?v=48'
+import {padProgress} from './pads.js?v=48'
 import {work} from './camp.js'
-import {progress,skills} from './honours.js?v=47'
+import {progress,skills} from './honours.js?v=48'
 import {trustNames,standing} from './ties.js'
-import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js?v=47'
-import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js?v=47'
+import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js?v=48'
+import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js?v=48'
 import {opponent,palettes} from '../fighters.js'
 import {voiceAvailable} from './sound.js'
-import {cornerAdvice} from './interval.js'
-import {cast,places} from './script/page.js?v=47'
+import {cornerAdvice} from './interval.js?v=48'
+import {cast,places} from './script/page.js?v=48'
 export const $=id=>document.getElementById(id)
 export const put=(id,text)=>{if($(id).textContent!==String(text))$(id).textContent=text}
 export const money=sum=>'£'+sum.toLocaleString('en-GB')
@@ -353,5 +354,5 @@ export class Book{
 export function roundRow(r,i){
  const head=r.kind==='fight'?opponent(r.vs).name:work[r.focus]?.label||r.kind
  const outcome=scored(r)?(r.won?'won  ':'lost  ')+roundPoints(r).join(' / ')+'  ·  '+ruling(r,true):r.value+' / '+r.goal+(r.needMoves?' · '+r.evades+' / '+r.needMoves+' evades':'')
- return (i+1)+'. '+head+'  ·  '+outcome+'  ·  '+r.clean+' clean of '+r.thrown+' thrown  ·  '+r.head+' head, '+r.chest+' chest, '+r.body+' body  ·  '+r.guarded+' of '+r.attacks+' defended  ·  '+(r.extension?'~'+Math.round(r.extension/10)*10+' ms ('+r.timed+' timed)':'No clear timing')
+ return (i+1)+'. '+head+'  ·  '+outcome+(r.pad?'  ·  '+padProgress(r.pad):'')+'  ·  '+r.clean+' clean of '+r.thrown+' thrown  ·  '+r.head+' head, '+r.chest+' chest, '+r.body+' body  ·  '+r.guarded+' of '+r.attacks+' defended  ·  '+(r.extension?'~'+Math.round(r.extension/10)*10+' ms ('+r.timed+' timed)':'No clear timing')
 }
