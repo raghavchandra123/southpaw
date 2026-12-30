@@ -1,7 +1,7 @@
-import {sparFocus,work} from './camp.js'
+import {sparFocus,work} from './camp.js?v=49'
 import {fightPlan} from '../corner.js?v=48'
 import {fighters,opponent} from '../fighters.js'
-import {stations} from './round.js?v=48'
+import {stations} from './round.js?v=49'
 
 // No scene text is loaded onto the calendar. A future opponent, venue and
 // contract can depend on a choice made just before the opening bell.
@@ -92,24 +92,42 @@ export const levelNames={amateur:'Easy',club:'Club',pro:'Pro'}
 // Only completed contests affect matchmaking. A drill, reload or bad
 // exchange during a fight must never move the goalposts. The level that
 // actually ran goes on the card, so a move always starts a new sample.
+// Older cards with no scores use the results alone.
+// One point of score margin equals one ordinary round, two with a knockdown.
 export function levelOf(s){
  if(s.difficulty!=='story')return s.difficulty
- const bouts=s.history.filter(r=>r.lane!=='camp'&&r.level)
+ const bouts=s.history.filter(r=>r.lane!=='camp'&&r.level&&!r.mixed)
  if(!bouts.length)return 'amateur'
  const current=bouts.at(-1).level
- let n=0,points=0,losses=0
- for(let i=bouts.length-1;i>=0&&n<4&&bouts[i].level===current;i--){
-  const r=bouts[i]
-  points+=r.result==='draw'?.5:r.result==='win'?1:0
-  if(r.result==='loss')losses++
-  n++
+ const restart=bouts.findLastIndex(r=>r.level!==current)
+ const last=bouts.slice(Math.max(restart+1,bouts.length-4)),n=last.length
+ const prev=bouts[restart]?.level
+ const returning=current==='amateur'?prev==='club':prev==='pro'
+ const losses=last.filter(r=>r.result==='loss').length
+ const points=last.reduce((t,r)=>t+(r.result==='win'?1:r.result==='draw'?.5:0),0)
+ function margin(a){
+  let count=0,delta=0
+  for(const r of a){
+   const rounds=nights[r.night-1]?.fights
+   if(!rounds||!Number.isFinite(r.us+r.them))return null
+   count+=rounds;delta+=r.us-r.them
+  }
+  return delta/count
  }
- if(n<3)return current
- if(losses>=3||n===3&&points<=.5)return current==='pro'?'club':'amateur'
- if(points/n>=.75){
-  if(current==='amateur')return 'club'
-  if(current==='club'&&n>=4&&s.episode>=19)return 'pro'
+ const recent=margin(last)
+ if(current!=='amateur'){
+  const latest=margin(last.slice(-1)),two=margin(last.slice(-2))
+  const setback=latest!=null&&latest < -1
+  const roughPair=n>=2&&two!=null&&two<=-.65&&last.slice(-2).every(r=>r.result==='loss')
+  const losingStreak=n>=3&&last.slice(-3).every(r=>r.result==='loss')
+  const roughRun=losingStreak||losses>=3&&(recent==null||recent<=-.15)||n===3&&points<=.5
+  if(setback||roughPair||roughRun)return current==='pro'?'club':'amateur'
  }
+ if(n<(returning?4:3)||points/n<.75)return current
+ const needed=(current==='amateur'?40:45)+(returning?15:0)
+ if(recent!=null&&100*recent<needed)return current
+ if(current==='amateur')return 'club'
+ if(current==='club'&&n>=4&&(s.episode>=19||s.episode>=12&&recent!=null&&recent>=.7))return 'pro'
  return current
 }
 export function category(s){

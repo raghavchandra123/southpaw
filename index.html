@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=48"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=48"><link rel="preload" href="./art/cover.webp" as="image"></head>
+<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=48"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=49"><link rel="preload" href="./art/cover.webp" as="image"></head>
 <body data-mode="lobby" data-story="true">
 <canvas id="ring" aria-hidden="true"></canvas>
 <div id="cover" aria-hidden="true"></div><div id="vignette"></div><div id="glow"></div>
@@ -128,7 +128,7 @@
    <label>Subtitles<select id="speech"><option value="no">Text only</option><option value="yes">Read aloud</option></select></label></div>
    <p id="voiceAvailability"></p>
    <div class="settings"><label>Round replay<select id="showReel"><option value="auto">When there is time</option><option value="off">Off</option></select></label></div>
-   <p>Replay shows a few moments from the ring in slow motion. It uses the game graphics and disappears after the break. It never adds time to recovery.</p>
+   <p>Replay freezes on the target you faced. An orange cross shows a miss and the arrow shows how to adjust. A gold ring marks a block. Replays use the time left in your break.</p>
    <p id="paceHelp"></p>
   </section>
   <section id="glovesTab" hidden>
@@ -164,4 +164,4 @@
 <div class="row"><button id="dismiss" class="primary">Got it</button><button id="last">Export last round</button></div></dialog>
 <dialog id="break"><div class="tag">Time out</div><h2>In your corner</h2><p><span id="restNote"></span> Catch your breath. The clock is stopped. <span id="pausedCam">Silent recording continues when available.</span></p>
 <p id="pauseWarning" hidden></p><button id="pauseLibrary" hidden>Save tracking</button><button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="skip" hidden>Skip step</button><button id="end">End round</button></div></dialog>
-<script type="module" src="./fight.js?v=48"></script></body></html>
+<script type="module" src="./fight.js?v=49"></script></body></html>

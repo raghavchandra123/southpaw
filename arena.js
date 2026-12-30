@@ -1,5 +1,5 @@
 import {room,audience,floors} from './venues.js'
-import {trainingMap,paintEquipment} from './equipment.js?v=48'
+import {trainingMap,paintEquipment} from './equipment.js?v=49'
 import {glovePosition} from './gloves.js'
 import {opponent,palettes} from './fighters.js'
 import {arenaTargets} from './aim.js'
@@ -437,12 +437,22 @@ function boxingArm(p,side,F){
  const near=F.stance*side*(1-wind)*(1-attack)
  const shoulder=170+twist*side*12-attack*44+6*near
  const sx=side*shoulder,sy=-5+side*twist*16-attack*48-13*near+low*36+coil*52-upper*12
- const ex=side*(181+side*9-10*near+drops*47+wind*(45+72*arc)+attack*(5+arc*119)-coil*77-upper*38+retreat*36-tuck*36)
- const ey=182+rock*7+drops*27-wind*(45+82*arc)-attack*(190+arc*90)+retreat*13-shield*24-tuck*21+low*68+coil*84+upper*89
- const x=side*(126-9*near+drops*72+rock*6+wind*(35+134*arc)-other*27-attack*(82+arc*65)-coil*89-upper*32+retreat*84-shield*37-tuck*(18+drops*24))
- const y=-81+side*12+13*near+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69+coil*224+upper*(91-125*attack)-other*12+retreat*191-shield*34+tuck*(42-drops*68)
+ let ex=side*(181+side*9-10*near+drops*47+wind*(45+72*arc)+attack*(5+arc*119)-coil*77-upper*38+retreat*36-tuck*36)
+ let ey=182+rock*7+drops*27-wind*(45+82*arc)-attack*(190+arc*90)+retreat*13-shield*24-tuck*21+low*68+coil*84+upper*89
+ let x=side*(126-9*near+drops*72+rock*6+wind*(35+134*arc)-other*27-attack*(82+arc*65)-coil*89-upper*32+retreat*84-shield*37-tuck*(18+drops*24))
+ let y=-81+side*12+13*near+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69+coil*224+upper*(91-125*attack)-other*12+retreat*191-shield*34+tuck*(42-drops*68)
  const a=-.22*side+twist*.11+rock*.055+side*(drops*.22+wind*.61-attack*(.16+arc*.94)-rising*1.04+retreat*.62-shield*.06)
  const size=1.1+side*.04+.115*near+attack*1.35-wind*.06-drops*.1+shield*.04
+ if(F.contact){
+  // Use the closest point between the knuckle and cuff. The elbow
+  // follows partway so the guard stays articulated during the deflection.
+  const dx=F.contact.x-x,dy=F.contact.y-y
+  const along=max(-6,min(70,(-sin(a)*dx+cos(a)*dy)/size))
+  const ax=-sin(a)*along*size-dx,ay=cos(a)*along*size-dy,d=hypot(ax,ay)
+  const reach=(90+10*attack-17*cap(along/70))*size+23
+  const k=F.contact.k*min(33+attack*28,max(0,reach-d))/max(88,d)
+  x+=ax*k;y+=ay*k;ex+=ax*k*0.34;ey+=ay*k*0.34
+ }
  limb(p,sx,sy,ex,ey,67,48,side,false)
  oval(ex,ey,51,53,ink)
  oval(ex,ey,46,47,deep)
@@ -517,6 +527,19 @@ function fighter(p,s,F){
    shape([x,y,x+6,y-5,x+l,y-6+y*.052],k%3?bone:'#85bfba')
   }
   end()
+ }
+ // Resolve the last landed contact in the opponent's moving chest frame.
+ // Let a late guard brush the punch aside without moving its scoring point.
+ const key=F.left.age<F.right.age?'left':'right'
+ const age=F[key].age,e=s.contacts?.[key]
+ if(e?.anchor&&!e.blocked&&e.zone!=='miss'&&age>0&&age<186){
+  const q=F.targets.resolve(e.anchor)
+  if(q){
+   const m=p.c.getTransform(),r=p.c.canvas.height/900
+   const u=(q.x+F.targets.width/2)*r-m.e,v=q.y*r-m.f,d=m.a*m.d-m.c*m.b
+   F.contact={x:(m.d*u-m.c*v)/d,y:(m.a*v-m.b*u)/d,
+    k:ease(age/54)*(1-ease((age-86)/100))}
+  }
  }
  // Lead fist sits nearest the viewer. Swap the layer order on crosses.
  const front=prep+blast>.075?delivery:F.covered>.1?F.hand:1

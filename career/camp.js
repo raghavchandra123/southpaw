@@ -1,3 +1,4 @@
+import {punchGap} from './pads.js?v=49'
 // A practice partner scores a particular piece of ring craft. Every
 // punch remains available and follows the normal contact and guard rules.
 // None of these targets are active during an actual bout.
@@ -5,7 +6,7 @@ export const work={
  open:{label:'Gym bout',goal:'Win on clean hits. A counter or committed shot scores two marks. No effect on your fight record.',units:'marks'},
  balance:{label:'Both hands',goal:'Score with both hands. The hand with fewer clean shots sets your total.',units:'each hand',target:6},
  levels:{label:'High and low',goal:'Switch between head and torso. Count each clean change of height.',units:'switches',target:5},
- double:{label:'Combinations',goal:'Land two clean shots less than a second apart. Either hand can lead.',units:'doubles',target:4},
+ double:{label:'Combinations',goal:'Land two clean shots within a second. Either hand can lead.',units:'doubles',target:4},
  move:{label:'Slip inside',goal:'Slip or duck an incoming shot. Reply cleanly before the opening closes.',units:'replies',target:2},
  middle:{label:'Inside work',goal:'Score cleanly on the chest or body, under the high guard.',units:'low hits',target:5},
  outside:{label:'Stick and move',goal:'Land a clean head shot behind a raised spare hand.',units:'jabs',target:6},
@@ -33,7 +34,7 @@ export class SparWork{
    return
   }
   const old=this.previous
-  this.previous={zone:e.zone,at:e.at}
+  this.previous={zone:e.zone,at:e.at,measuredAt:e.measuredAt}
   switch(this.focus){
    case 'balance':
     this.hands[e.hand]++
@@ -43,7 +44,7 @@ export class SparWork{
     if(old&&(old.zone==='head')!==(e.zone==='head'))this.value++
     break
    case 'double':
-    if(old&&e.at-old.at<=1000){this.value++;this.previous=null}
+    if(old&&punchGap(old,e)<=1000.01){this.value++;this.previous=null}
     break
    case 'move':
     if(e.counter&&e.decision.counterFromDodge)this.value++

@@ -10,7 +10,7 @@ export function punchGap(first, second) {
 export function padGoal(kind, seconds) {
   if (!['pads', 'pair', 'ladder'].includes(kind)) return null
   const needed = kind !== 'ladder' && seconds >= 90 ? 2 : 1
-  const minimum = kind === 'pair' ? 60 : 55
+  const minimum = kind === 'pair' ? 65 : 55
   return {high: 0, low: 0, needed, minimum, rate: 0, qualified: false}
 }
 

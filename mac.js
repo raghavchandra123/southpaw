@@ -82,7 +82,7 @@ export class MacCamera {
       r.pagehide = () => { if (this.run === r) void this.stop() }
       window.addEventListener('pagehide', r.pagehide)
       video.srcObject = stream
-      const {SessionRecorder} = await import('./browser-record.js?v=48')
+      const {SessionRecorder} = await import('./browser-record.js?v=49')
       if (this.run !== r) return false
       r.Recorder = SessionRecorder
       this.nextClip(roundId)

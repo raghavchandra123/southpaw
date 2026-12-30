@@ -213,7 +213,7 @@ test('the saved contact map replays every bag and mitt location, even on narrow 
    const map=trainingMap(width,1011,{kind,time,swing:72,seq:9,pattern:7})
    const saved=JSON.parse(JSON.stringify(snapshot(map)))
    const replay=restore(saved)
-   assert.equal(saved.v,3)
+   assert.equal(saved.v,kind==='pair'?4:3)
    for(const glove of map.gloves){
     const point=map.hit(glove.x,glove.y,12)
     assert.equal(point.pad,glove.id)

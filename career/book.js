@@ -1,16 +1,16 @@
 import {ruling,roundPoints,scored} from './judging.js'
-import {setting} from './cuts.js?v=48'
-import {validRoute} from './script/index.js?v=48'
-import {padProgress} from './pads.js?v=48'
-import {work} from './camp.js'
-import {progress,skills} from './honours.js?v=48'
+import {setting} from './cuts.js?v=49'
+import {validRoute} from './script/index.js?v=49'
+import {padProgress} from './pads.js?v=49'
+import {work} from './camp.js?v=49'
+import {progress,skills} from './honours.js?v=49'
 import {trustNames,standing} from './ties.js'
-import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js?v=48'
-import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js?v=48'
+import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js?v=49'
+import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js?v=49'
 import {opponent,palettes} from '../fighters.js'
 import {voiceAvailable} from './sound.js'
 import {cornerAdvice} from './interval.js?v=48'
-import {cast,places} from './script/page.js?v=48'
+import {cast,places} from './script/page.js?v=49'
 export const $=id=>document.getElementById(id)
 export const put=(id,text)=>{if($(id).textContent!==String(text))$(id).textContent=text}
 export const money=sum=>'£'+sum.toLocaleString('en-GB')
@@ -45,6 +45,7 @@ const timeFor=(s,k=card(s))=>{
 }
 const rounded=s=>Math.round(s/60)+' min'
 const progressPercent=s=>s.phase==='complete'?100:Math.min(99,s.reports.length/4)
+const levelLabel=r=>r.mixed?'Mixed':r.level?levelNames[r.level]:'Level unrecorded'
 const title=s=>s.episode===40?'Complete':'Session '+(s.episode+1)+' / 40'
 const record=r=>[r.w,r.l,r.d].join(' / ')
 const won={win:'Win',loss:'Loss',draw:'Draw'}
@@ -153,7 +154,7 @@ export class Book{
   const bar=$('storyProgress')
   bar.hidden=isNew
   bar.children[0].style.width=progressPercent(s)+'%'
-  put('nextTitle',isNew?'40 sessions  ·  About '+Math.round((400*(s.seconds+3)+360*s.rest)/3600)+' hours':e?roomName(s)+'  /  '+levelNames[levelOf(s)]:s.champion?'Champion':record(km(s))+' pro')
+  put('nextTitle',isNew?'40 sessions  ·  About '+Math.round((400*(s.seconds+3)+360*s.rest)/3600)+' hours':e?roomName(s)+'  /  '+(r?levelNames[levelOf(s)]:levelLabel(preview(s))):s.champion?'Champion':record(km(s))+' pro')
   put('sessionLength',e?isNew?'First session ~'+rounded(timeFor(s)):(r?'~'+rounded(timeFor(s))+' left':'Final scene'):money(s.cash))
   put('intervals',duration(s.seconds)+' / '+duration(s.rest))
   $('ending').hidden=!this.done&&!this.closing
@@ -180,9 +181,9 @@ export class Book{
   $('showReel').value=this.replay?'auto':'off'
   $('music').value=String(this.score.volume)
   $('speech').value=this.score.read?'yes':'no'
-  put('paceHelp',s.difficulty==='story'?
-   'Adaptive starts on Easy. Recent bout results can move you up or down after at least three fights at the same level. Training stays off the record.':
-   levelNames[s.difficulty]+' stays fixed until you change it.')
+  put('paceHelp',(s.difficulty==='story'?
+   'Adaptive starts on Easy. Win several bouts clearly to move up. A heavy loss can move you down for the next session.':
+   levelNames[s.difficulty]+' stays fixed until you change it.')+' Training and mixed-level bouts do not change Adaptive.')
   put('estimate',e?'About '+rounded(timeFor(s))+' left this session, plus scenes outside recovery.':'Career complete.')
   put('voiceAvailability',voiceAvailable()?'Read aloud uses your device’s English voice. Text stays on screen.':'Local English voice unavailable. Text stays on screen.')
  }
@@ -297,8 +298,8 @@ export class Book{
    if(!n&&!decisions.length&&!pages?.length)continue
    const reports=s.reports.slice(end-n,end);end-=n
    const section=node('details')
-   const desc=!result?'In progress':result.vs?won[result.result]+'  ·  '+opponent(result.vs).name+'  ·  '+result.us+' / '+result.them+(result.level?'  ·  '+levelNames[result.level]:''):result.success+' of '+result.played+' training targets'
-   section.append(node('summary',e.n+'. '+e.title+'   /   '+desc))
+   const desc=!result?'In progress':result.vs?won[result.result]+'  ·  '+opponent(result.vs).name+'  ·  '+result.us+' / '+result.them:result.success+' of '+result.played+' training targets'
+   section.append(node('summary',e.n+'. '+e.title+'   /   '+desc+(result?'  ·  '+levelLabel(result):'')))
    if(result?.purse)section.append(node('p','Purse  '+money(result.purse)))
    if(decisions.length)section.append(node('p','You chose  /  '+decisions.map(x=>x.label).join('  ·  ')))
    if(pages?.length){
@@ -335,7 +336,10 @@ export class Book{
   const pct=(a,b)=>sum(b)?Math.round(100*sum(a)/sum(b))+'%':'n/a'
   const cleanest=list.toSorted((a,b)=>b.clean-a.clean)[0]
   const timed=list.map(x=>x.extension).filter(Number.isFinite).toSorted((a,b)=>a-b)
-  put('recapTag','Session '+e.n+' / 40   ·   '+pretty(sum('ms'))+' active')
+  const nextLevel=levelOf(s)
+  const changed=s.difficulty==='story'&&last.level&&last.vs&&nextLevel!==last.level&&!this.done
+  const label=levelLabel(last)+(changed?'   /   Next up  '+levelNames[nextLevel]:'')
+  put('recapTag','Session '+e.n+' / 40   ·   '+pretty(sum('ms'))+' active   ·   '+label)
   put('recapTitle',s.champion?'Champion':last.vs?({win:'You win',draw:'A draw',loss:'Decision lost'})[last.result]:'Camp done')
   put('recapOutcome',last.vs?opponent(last.vs).name+'  ·  '+last.us+' to '+last.them+(last.purse?'   /   +'+money(last.purse):''):last.success+' of '+last.played+' training targets')
   grid('summaryStats',[[sum('thrown'),'Thrown'],[pct('landed','thrown'),'Landed'],[sum('clean'),'Clean'],[pct('guarded','attacks'),'Defended'],[sum('counters'),'Counters'],[timed.length?'~'+Math.round(timed[Math.floor(timed.length/2)]/10)*10+' ms':'n/a','Extension']])
@@ -354,5 +358,5 @@ export class Book{
 export function roundRow(r,i){
  const head=r.kind==='fight'?opponent(r.vs).name:work[r.focus]?.label||r.kind
  const outcome=scored(r)?(r.won?'won  ':'lost  ')+roundPoints(r).join(' / ')+'  ·  '+ruling(r,true):r.value+' / '+r.goal+(r.needMoves?' · '+r.evades+' / '+r.needMoves+' evades':'')
- return (i+1)+'. '+head+'  ·  '+outcome+(r.pad?'  ·  '+padProgress(r.pad):'')+'  ·  '+r.clean+' clean of '+r.thrown+' thrown  ·  '+r.head+' head, '+r.chest+' chest, '+r.body+' body  ·  '+r.guarded+' of '+r.attacks+' defended  ·  '+(r.extension?'~'+Math.round(r.extension/10)*10+' ms ('+r.timed+' timed)':'No clear timing')
+ return (i+1)+'. '+head+(r.level?'  ·  '+levelNames[r.level]:'')+'  ·  '+outcome+(r.pad?'  ·  '+padProgress(r.pad):'')+'  ·  '+r.clean+' clean of '+r.thrown+' thrown  ·  '+r.head+' head, '+r.chest+' chest, '+r.body+' body  ·  '+r.guarded+' of '+r.attacks+' defended  ·  '+(r.extension?'~'+Math.round(r.extension/10)*10+' ms ('+r.timed+' timed)':'No clear timing')
 }

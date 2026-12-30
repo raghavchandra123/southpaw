@@ -31,7 +31,7 @@ export class RingHistory {
   }
   this.unpainted=null
   this.draws.push({map,drawAt,guard:guard?.slice(),grant:game?this.grant:undefined})
-  while(this.draws.length>64||drawAt-this.draws[0].drawAt>310)this.draws.shift()
+  while(this.draws.length>80||drawAt-this.draws[0].drawAt>365)this.draws.shift()
  }
  // Use the very same cutoff as a camera strike. A keyboard round has
  // no camera history, so its opening follows the simulation clock.
@@ -44,11 +44,14 @@ export class RingHistory {
  sample(mediaMs,capture,at,latest){
   const valid=Number.isFinite(capture)&&Number.isFinite(at)&&capture<=at&&at-capture<=225
   const preceding=valid&&this.draws.findLast(d=>d.drawAt<=capture)
-  const use=preceding&&capture-preceding.drawAt<=60
+  // During a brief slow redraw the last completed picture still fills
+  // the screen. Allow up to 120 ms for that picture, independently of
+  // transport delay. Longer holds, a resize or a stream gap invalidate it.
+  const use=preceding&&capture-preceding.drawAt<=120
   const now=this.draws.at(-1)
   const frame=use?preceding:now?.map===latest?now:{map:latest}
   const sample={...frame,mediaMs,basis:use?'capture':'latest',capture:valid?capture:null}
-  // A slow redraw invalidates the old silhouette, but the timestamp is
+  // A prolonged stall invalidates the old silhouette, but the timestamp is
   // still usable. A later defense cannot be borrowed by an earlier fist.
   const clock=use?frame:valid?now:null
   if(clock?.grant!==undefined){

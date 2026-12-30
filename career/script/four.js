@@ -1,4 +1,4 @@
-import {page as p,ask as q,pick as o} from './page.js?v=48'
+import {page as p,ask as q,pick as o} from './page.js?v=49'
 
 export const four=[
 ({flags:g,t,w,won,prev})=>[

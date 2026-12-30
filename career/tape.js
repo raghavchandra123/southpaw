@@ -1,5 +1,6 @@
-import {drawnFrame,paintRing} from '../arena.js?v=48'
-import {describeShot} from '../review-round.js?v=48'
+import {contactFrame,focusContact} from './contact.js?v=49'
+import {drawnFrame,paintRing} from '../arena.js?v=49'
+import {describeShot} from '../review-round.js?v=49'
 
 const frameSpan=1080,follow=740,hold=660
 const toSeconds=at=>(at/1000).toFixed(1)+'s'
@@ -13,10 +14,10 @@ const defend={
 
 function classify(e){
  if(e.type==='punch'){
-  if(e.weak)return ['light',1]
   if(e.missed)return ['miss',2]
   if(e.blocked)return ['guard',2.5]
   if(e.braced)return ['brace',4]
+  if(e.weak)return ['light',1]
   if(e.counter)return ['reply',6]
   if(e.guardBreak)return ['break',5]
   return [e.zone,e.decision?.judged===2?3.7:3]
@@ -39,7 +40,7 @@ const lightCue={shortSeries:'Bring your hand home between shots.',shortStroke:'F
  reach:'Stay balanced as you extend.',slow:'Aim for a quick, relaxed jab.'}
 function clipTip(e,kind){
  if(e.missed)return missCue[e.contact?.missDirection]||'Aim closer to the centre.'
- if(e.blocked)return 'Aim around the glove or under the elbow.'
+ if(e.blocked)return 'Try the gap between his gloves.'
  if(e.braced)return braceCue[e.braceReason]||'Change your target or timing.'
  if(e.weak)return lightCue[e.decision?.weakReasons?.find(k=>lightCue[k])]||'Reset your guard between punches.'
  if(kind==='pair')return 'Opposite hands, opposite pads, within a second.'
@@ -67,13 +68,64 @@ export function caption(e,timing,kind='fight'){
  return {label:toSeconds(e.at)+'  /  Defence',headline,tip}
 }
 
-// A bounded rolling buffer. Keep at most one candidate per type of exchange,
+// Keep the first usable take and a second contender for each type of exchange,
 // then take a small set that doesn't repeat the same footage. No video capture,
 // extra camera work, recording query or timer in the animation loop.
+function clearHeight(e){
+ return e.contact?.pad!=null&&(e.zone==='head'?e.aim?.y<.25:e.aim?.y>.75)
+}
+function usable(c){
+ return c.frames.length>=6&&c.frames.at(-1).t>=c.at+155
+}
+const positive=['reply','break','head','body','chest','move','cover']
+function selectClips(items,kind,counts){
+ const training=['bag','pads','pair','ladder'].includes(kind)
+ const defensive=kind==='guard'
+ // If the player missed repeatedly, offer an aim correction first.
+ const placement=counts.get('miss')>=2?['miss','guard']:['guard','miss']
+ const fixes=defensive?['hit',...placement,'brace','light']:training?['miss','light']:[...placement,'brace','light','hit']
+ const best=defensive?['move','cover',...positive]:positive
+ const extra=defensive?['miss','guard','reply']:counts.get('brace')>=2?['brace','move','cover']:['move','hit','brace','cover']
+ const choices=items.filter(usable).sort((a,b)=>b.quality-a.quality||b.at-a.at)
+ const clips=[]
+ const apart=(a,b)=>a.key!==b.key&&Math.abs(a.at-b.at)>=frameSpan+follow
+ function take(keys){
+  const room=choices.filter(a=>clips.every(b=>apart(a,b)))
+  const pairs=keys===fixes?room.filter(c=>fixes.includes(c.key)&&room.some(p=>positive.includes(p.key)&&apart(c,p))):[]
+  const candidates=pairs.length?pairs:room
+  for(const key of keys){
+   const options=candidates.filter(c=>c.key===key)
+   if(!options.length)continue
+   // Prefer an example that leaves room for a nonoverlapping reply,
+   // a different correction and both pad heights, where available.
+   const value=c=>{
+    const left=new Set(room.filter(a=>apart(a,c)).map(a=>a.key))
+    const needs=training?['miss','head','body','chest']:['miss','guard','reply']
+    return needs.filter(k=>left.has(k)).length*10+left.size+(training&&clearHeight(c.e)?5:0)
+   }
+   const pick=options.length>1&&value(options[1])>value(options[0])?options[1]:options[0]
+   clips.push(pick);return
+  }
+ }
+ // A short break can show one clear correction and a successful example.
+ take(fixes)
+ take(best)
+ if(!training&&clips.length===2&&clips[0].key!=='miss'&&positive.includes(clips[1]?.key)&&clips[1].at<clips[0].at)clips.reverse()
+ if(training)take(['body','chest','head'])
+ else{take(placement);take(extra)}
+ while(clips.length<4){
+  const pick=choices.find(a=>clips.every(b=>apart(a,b)))
+  if(!pick)break
+  clips.push(pick)
+ }
+ return clips
+}
+
 export class RoundTape{
  constructor(){this.reset()}
  reset(){
   this.recents=[];this.picks=new Map()
+  this.first=new Map();this.counts=new Map()
   this.last=-Infinity
  }
  gap(){
@@ -83,7 +135,8 @@ export class RoundTape{
  }
  frame(canvas,state){
   const t=state.t
-  if(t-this.last<15)return
+  // A high-refresh draw may be the exact target used for a strike.
+  if(t<=this.last)return
   if(t-this.last>180)this.gap()
   const draw=drawnFrame(canvas,state)
   if(!draw)return
@@ -99,29 +152,27 @@ export class RoundTape{
   const info=classify(e)
   if(!info||this.recents.length<4||t-this.last>180)return
   const [key,base]=info
+  this.counts.set(key,(this.counts.get(key)||0)+1)
   const old=this.picks.get(key)
-  const quality=base+Math.min(.45,(e.damage||0)*.09)
-  if(old&&(!old.closed&&old.at+follow>t||old.quality>quality))return
+  const quality=base+Math.min(.45,(e.damage||0)*.09)+(clearHeight(e) ? .6 : 0)
+  if(old&&!old.closed&&old.at+follow>t)return
+  if(old&&!this.first.has(key)&&usable(old))this.first.set(key,old)
+  else if(old&&old.quality>quality&&usable(old))return
   // Keep the decisive moment, never the raw camera packet.
   this.picks.set(key,{at:t,quality,key,e,frames:this.recents.slice(),closed:false})
  }
  finish(timing,kind){
   const time=new Map(timing.map(r=>[r.number,r]))
-  const chosen=[]
-  for(const k of [...this.picks.values()].sort((a,b)=>b.quality-a.quality||b.at-a.at)){
-   const list=k.frames
-   if(list.length<6||list.at(-1).t<k.at+155||chosen.some(c=>Math.abs(c.at-k.at)<frameSpan+follow))continue
-   chosen.push({...k,text:caption(k.e,time.get(k.e.number),kind)})
-   if(chosen.length>=4)break
-  }
+  const picks=selectClips([...this.picks.values(),...this.first.values()],kind,this.counts)
+  const chosen=picks.map(c=>({...c,text:caption(c.e,time.get(c.e.number),kind)}))
   this.reset()
-  return chosen.sort((a,b)=>a.at-b.at)
+  return chosen
  }
 }
 
 export class Replay{
  constructor(canvas,show){this.canvas=canvas;this.show=show;this.clear()}
- clear(){this.list=[];this.active=false;this.current=null;this.previous=null;this.canvas.hidden=true}
+ clear(){this.list=[];this.active=false;this.current=null;this.previous=null;this.focused=false;this.canvas.hidden=true}
  start(items,budget){
   this.clear()
   let elapsed=0
@@ -129,7 +180,7 @@ export class Replay{
    const start=c.frames[0].t
    const length=(c.frames.at(-1).t-start)*2+hold
    if(elapsed+length>budget)break
-   this.list.push({...c,start,length,elapsed})
+   this.list.push({...c,start,length,elapsed,focus:contactFrame(c)})
    elapsed+=length
   }
   if(!this.list.length)return false
@@ -147,12 +198,16 @@ export class Replay{
    this.show(item.text,this.list.indexOf(item)+1,this.list.length)
   }
   const offset=this.elapsed-item.elapsed
-  const contact=(item.at+100-item.start)*2
+  const contact=((item.focus?.t??(item.at+100))-item.start)*2
+  const focused=!!item.focus&&offset>=contact&&offset<contact+hold
   const at=item.start+(offset-Math.min(hold,Math.max(0,offset-contact)))/2
-  const next=item.frames.findLast(f=>f.t<=at)||item.frames[0]
-  if(this.previous===next)return
-  this.previous=next
-  try{paintRing(this.canvas,next)}catch{
+  const next=focused?item.focus:item.frames.findLast(f=>f.t<=at)||item.frames[0]
+  if(this.previous===next&&this.focused===focused)return
+  this.previous=next;this.focused=focused
+  try{
+   const map=paintRing(this.canvas,next)
+   if(focused)focusContact(this.canvas,map,item.e)
+  }catch{
    // A secondary drawing failure must never stall the reveal or the bell.
    this.clear()
   }

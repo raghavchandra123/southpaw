@@ -1,5 +1,5 @@
-import {nights,card,win,opponentId,finalCard,roundSpec} from '../calendar.js?v=48'
-import {preview,scorecard,currentRounds} from '../career.js?v=48'
+import {nights,card,win,opponentId,finalCard,roundSpec} from '../calendar.js?v=49'
+import {preview,scorecard,currentRounds} from '../career.js?v=49'
 import {opponent} from '../../fighters.js'
 
 // Short pages are composed at the bell so a result, an old promise or a

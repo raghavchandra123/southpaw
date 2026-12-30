@@ -1,10 +1,10 @@
-import {nights,card,category,opponentId,roundSpec,finalCard,levelOf} from './calendar.js?v=48'
+import {nights,card,category,opponentId,roundSpec,finalCard} from './calendar.js?v=49'
 import {fighters} from '../fighters.js'
-import {stations} from './round.js?v=48'
+import {stations} from './round.js?v=49'
 import {roundPoints} from './judging.js'
-import {work} from './camp.js'
-import {skillMarks,awards,progress} from './honours.js?v=48'
-export {skillMarks} from './honours.js?v=48'
+import {work} from './camp.js?v=49'
+import {skillMarks,awards,progress} from './honours.js?v=49'
+export {skillMarks} from './honours.js?v=49'
 
 export const gloves=[
  ['rust','Oxide',0],['blue','Royal',180],['ink','Midnight',390],['jade','South Bank',680],
@@ -38,6 +38,17 @@ export function scorecard(s){
  const result=e?.fights?(us>them?'win':us<them?'loss':'draw'):success>=Math.ceil(played*.5)?'win':'loss'
  return {us,them,rounds,success,played,result}
 }
+// The closing scene can be resumed after changing the setting. Grade only
+// the rounds actually boxed. Warm-ups never affect a contest. A mixed
+// or partially unrecorded card still counts on the record but has no
+// single level, so Adaptive does not use it for a move.
+function recordedLevel(reports,contest){
+ const rows=contest?reports.filter(r=>r.kind==='fight'):reports
+ const known=new Set(rows.map(r=>r.level).filter(Boolean))
+ if(known.size>1)return {mixed:true}
+ if(known.size===1&&rows.every(r=>r.level))return {level:rows[0].level}
+ return {}
+}
 export function preview(s){
  const e=card(s)
  if(!e)return null
@@ -49,7 +60,7 @@ export function preview(s){
  if(lane==='pro'&&s.flags.deal==='solo'&&s.history.filter(h=>h.lane==='pro').length<6)purse=Math.round(purse*.88)
  purse=Math.round(purse*(result==='win'?1:result==='draw'?.85:.7))
  if(night===18)purse=Math.max(0,purse-400)
- return {night,vs,lane,result,us,them,success,played,purse,level:levelOf(s)}
+ return {night,vs,lane,result,us,them,success,played,purse,...recordedLevel(currentRounds(s),e.fights)}
 }
 export function outcome(s){
  if(!card(s))return s.history.at(-1)
@@ -137,6 +148,7 @@ export function stats(s){
 }
 
 const validInt=(n,max=1e8)=>Number.isSafeInteger(n)&&n>=0&&n<=max
+const validLevel=r=>!own(r,'level')||levels.includes(r.level)&&r.level!=='story'
 const validPage=(p,s,index,list)=>{
  const prev=list[index-1]
  return plain(p)&&validInt(p.episode,39)&&validInt(p.round,nights[p.episode].total)&&
@@ -170,10 +182,11 @@ export function validSave(s){
   if(!s.choices.every(c=>plain(c)&&validId(c.id)&&validId(c.value)&&s.flags[c.id]===c.value&&[0,1].includes(c.side)&&
     validInt(c.episode,39)&&validInt(c.round,nights[c.episode].total)&&(c.episode<s.episode||c.episode===s.episode&&c.round<=s.round)&&typeof c.label==='string'&&c.label.length<256)||
     new Set(s.choices.map(c=>c.id)).size!==s.choices.length||Object.keys(s.flags).length!==s.choices.length||!Object.keys(s.flags).every(validId))return false
-  if(!s.history.every((r,k)=>r.night===k+1&&(!own(r,'level')||levels.slice(1).includes(r.level))&&['loss','draw','win'].includes(r.result)&&
+  if(!s.history.every((r,k)=>r.night===k+1&&validLevel(r)&&
+     (!own(r,'mixed')||r.mixed===true&&!own(r,'level'))&&['loss','draw','win'].includes(r.result)&&
      (r.lane==='camp'&&r.vs===null||lanes.includes(r.lane)&&own(fighters,r.vs))&&
      ['us','them','success','played','purse','rank'].every(a=>validInt(r[a]))))return false
-  return s.reports.every(r=>plain(r)&&own(stations,r.kind)&&own(fighters,r.vs)&&typeof r.won==='boolean'&&
+  return s.reports.every(r=>plain(r)&&validLevel(r)&&own(stations,r.kind)&&own(fighters,r.vs)&&typeof r.won==='boolean'&&
    ['bell','stopped','knockout'].includes(r.reason)&&['clean','left','right','head','chest','body','braced','touches',
      'landed','blocked','miss','thrown','counters','guarded','evades','attacks','taken','combo','breaks','interrupted',
      'dropsFor','dropsAgainst','lowGas','ms','timed','points','goal','value'].every(k=>validInt(r[k]))&&

@@ -1,6 +1,6 @@
 # Southpaw
 
-[Play The Long Count](https://raghavchandra123.github.io/southpaw/?v=48#story) · [Free sparring](https://raghavchandra123.github.io/southpaw/?v=48#free) · [Live tutorial](https://raghavchandra123.github.io/southpaw/?v=48#tutorial)
+[Play The Long Count](https://raghavchandra123.github.io/southpaw/?v=49#story) · [Free sparring](https://raghavchandra123.github.io/southpaw/?v=49#free) · [Live tutorial](https://raghavchandra123.github.io/southpaw/?v=49#tutorial)
 
 A solo shadowboxing game for a laptop or projector, with a phone or computer as the camera. Open it in a recent desktop browser. There is no installation, account or separate server to set up.
 
@@ -17,9 +17,10 @@ Play as Danny Mercer in a fictional boxing drama set in East London. Your result
 
 There are 40 sessions, 400 rounds and 360 recovery breaks. Defaults give 13 hours 20 minutes of boxing, six hours of scheduled recovery and 20 minutes of countdowns. Including the scenes outside those intervals, allow roughly 20 hours for one career. Your pace, decisions, pauses and skips affect the actual length.
 
-* **Intervals** changes work time from 60 to 180 seconds and recovery from 30 to 120 seconds. Choose automatic starts or **Wait for me**. Adaptive difficulty starts on Easy. A run of completed contests at the same difficulty can move you up or down between sessions. Easy, Club and Pro can also be locked in manually.
+* **Intervals** changes work time from 60 to 180 seconds and recovery from 30 to 120 seconds. Choose automatic starts or **Wait for me**. Adaptive starts on Easy. Several clear wins can move you up. A heavy defeat can move you down for the next session. Only completed contests at a single difficulty count. If you switch difficulty during the bout the result stays on your record as Mixed. Easy, Club and Pro can also be locked in manually.
 * **Between rounds**, watch the scene, make a choice or review a slow-motion exchange. Lower both hands into view, then hold one high beside your head for a second to choose that side. Hold both high to skip dialogue or start early. You can click instead. Decisions wait for an answer even when recovery runs out. On the pads, an orange cross shows where a missed punch went. Optional read-aloud covers dialogue, choices and the next drill. It requires a local English voice.
-* **Pad work** rewards clean contacts at different heights. Hit the centre of a head pad for a high mark and a chest or body pad for a low one. For one-twos, link opposite hands on opposite pads within one second. For changes of level, change both your punch height and the pad height. Hit the required count and the displayed clean percentage. Once the target is earned, the rest of that round is yours to experiment with.
+* **Pad work** rewards clean contacts at different heights. Hit the centre of a head pad for a high mark and a chest or body pad for a low one. For one-twos, link opposite hands on opposite pads within one second and land 65% of your shots cleanly. For changes of level, change both your punch height and the pad height. Hit the required count and the displayed clean percentage. Once the target is earned, the rest of that round is yours to experiment with.
+* **Replays** show a correction and a success when the break permits. The freeze frame uses the target at the time the punch was scored. An orange cross marks a miss, with an arrow showing which way to adjust. A gold ring marks a blocked shot and a turquoise ring marks a landed shot. An edge chevron indicates your fist went off screen.
 * **Career** shows saved results and your dialogue history. **Locker** has cosmetic glove designs you can buy with in-game earnings or unlock through training. Equipment has no scoring advantage.
 * **Saves** manages three careers. The game saves completed rounds and choices locally. Leaving an unfinished round lets you restart it. Export a backup before switching browsers, clearing site data or changing computers. A career backup is separate from the camera recordings.
 

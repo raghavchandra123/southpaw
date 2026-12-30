@@ -98,7 +98,12 @@ test('an unpaired clean shot can complete the accuracy goal without adding anoth
  assert.equal(g.achieved,g.goal)
  assert(!g.pad.qualified)
  let e
- for(let i=0;i<8&&!g.pad.qualified;i++)e=punch(g,'chest',.95,0)
+ // After nine misses, sixteen clean contacts only reach 64%.
+ for(let i=0;i<8;i++)e=punch(g,'chest',.95,0)
+ assert.equal(g.pad.rate,64)
+ assert(!g.pad.qualified)
+ e=punch(g,'chest',.95,0)
+ assert.equal(g.pad.rate,65)
  assert(e.made&&!e.credited)
  assert.equal(g.achieved,g.goal)
 })

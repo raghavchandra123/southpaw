@@ -1,6 +1,6 @@
 // Build from the immutable events, not from a new detector run. The
 // silhouettes are the actual contact map that was used for this strike.
-import {restore} from './map-log.js?v=48'
+import {restore} from './map-log.js?v=49'
 import {toRing} from './strikes.js'
 import {reasons} from './tutorial.js?v=47'
 

@@ -4,10 +4,11 @@ const fit=w=>Math.min(1,w/735)
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const {hypot,cos,sin}=Math
 export const training=new Set(['bag','pads','pair','ladder'])
-export function trainingMap(width,t,{v=3,kind,time=0,swing=0,pattern=0,seq=0,lastPad=null,lastHeight=null,window=0}){
+export function trainingMap(width,t,{kind,v=kind==='pair'?4:3,time=0,swing=0,pattern=0,seq=0,lastPad=null,lastHeight=null,window=0}){
  const s=fit(width),cy=(1-s)*375
  const bag=kind==='bag',dual=kind==='pair',belt=kind==='ladder'
- const top=v===2||(!dual&&!belt)?[318,464,605]:[318,464,570]
+ const advance=dual&&v===4
+ const top=advance?[304,480,586]:v===2||(!dual&&!belt)?[318,464,605]:[318,464,570]
  // Breathe between transitions so a jab and its follow-up arrive at
  // the pads the player actually saw. Contact never teleports a pad.
  const period=dual?5900:belt?3600:4070
@@ -27,6 +28,14 @@ export function trainingMap(width,t,{v=3,kind,time=0,swing=0,pattern=0,seq=0,las
  const gloves=bag?[{x:swing*s,y:cy+457*s,rx:137*s,ry:303*s,id:0}]:
   [-1,1].map((side,i)=>{
    const y0=top[level(phase,i)],y1=top[level(phase+1,i)]
+   if(advance){
+    // Raise the high pad clear of the chest. Present low pads nearer
+    // to the boxer. The painted surface and hit ellipse always agree.
+    const row=y0+(y1-y0)*u
+    const near=clamp((row-480)/106,0,1),rx=84+14*near
+    return {x:s*(side*(rx+1)+8*sin(time*.00185+pattern+i)),
+     y:cy+s*(row+8*cos(time*.003+1.4*i)),rx:s*rx,ry:s*(98+32*near+5*clamp((480-row)/176,0,1)),id:i}
+   }
    return {x:s*(side*(belt?85:79)+14*sin(time*.00185+pattern+i)),
     y:cy+s*(y0+(y1-y0)*u+12*cos(time*.003+1.4*i)),rx:s*(belt?74:78),ry:s*(belt?91:98),id:i}
   })

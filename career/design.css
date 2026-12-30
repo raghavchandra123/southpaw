@@ -243,6 +243,10 @@ body:not([data-mode=play]) #readTip{display:none}
 body:not([data-story=true]) :is(#saveWarning,#pauseWarning),body:is([data-mode=lobby],[data-mode=recap]) #saveWarning{display:none}
 
 #roundTape{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#060b17}
+/* The contact marker should remain bright at body height when the
+   dark dialogue backdrop is no longer needed. Captions have their own ink. */
+#roundTape:not([hidden])~#shade{background:linear-gradient(#030712df 0%,#03071299 10%,transparent 30%,transparent 74%,#030812bd 97%)}
+#roundTape:not([hidden])~#grain{opacity:.15}
 #reel{position:relative;width:max-content;max-width:min(90%,1024px);margin:0 auto .4em;background:linear-gradient(85deg,#081225fc,#0c1423f5);border-left:.28em solid var(--ice);padding:.86em 1.4em;box-shadow:0 4px 18px #0004}
 #reelTime{font-size:.91em;letter-spacing:.04em;line-height:1.34}
 #reelTitle{display:block;color:var(--gold);font:italic 850 1.8em/1.15 var(--font);text-transform:uppercase;margin:.18em 0}
