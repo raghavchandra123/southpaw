@@ -1,10 +1,10 @@
-import {nights,card,category,opponentId,roundSpec,finalCard,levelOf} from './calendar.js'
+import {nights,card,category,opponentId,roundSpec,finalCard,levelOf} from './calendar.js?v=47'
 import {fighters} from '../fighters.js'
-import {stations} from './round.js'
+import {stations} from './round.js?v=47'
 import {roundPoints} from './judging.js'
 import {work} from './camp.js'
-import {skillMarks,awards,progress} from './honours.js'
-export {skillMarks} from './honours.js'
+import {skillMarks,awards,progress} from './honours.js?v=47'
+export {skillMarks} from './honours.js?v=47'
 
 export const gloves=[
  ['rust','Oxide',0],['blue','Royal',180],['ink','Midnight',390],['jade','South Bank',680],

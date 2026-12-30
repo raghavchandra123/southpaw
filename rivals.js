@@ -1,7 +1,8 @@
 import {signatures} from './corner.js'
+import {HeadRhythm} from './footwork.js?v=47'
 import {RingMemory} from './reads.js'
 import {opponent} from './fighters.js'
-import {Spar} from './spar.js?v=46'
+import {Spar} from './spar.js?v=47'
 
 // Profiles are tendencies. Each exchange is chosen on the active fight
 // clock, using previous actions. No change to a committed punch in flight.
@@ -34,6 +35,7 @@ export class Bout extends Spar{
   this.protect=this.plan==='protect'||this.plan==='outside'
   this.lead=this.fighter.south?'right':'left'
   this.card={you:0,them:0,clean:0,needed:Math.ceil(this.seconds/24)}
+  this.motionBeat=new HeadRhythm()
   this.memory=new RingMemory(this.level)
   this.intent=this.random()
   this.lastFeint=-Infinity
@@ -79,8 +81,16 @@ export class Bout extends Spar{
   this.won=this.card.clean>=this.card.needed&&(you>them||you===them&&tieBreak)
   this.events.at(-1).won=this.won
  }
+ resume(){
+  this.motionBeat=new HeadRhythm()
+  super.resume()
+ }
  readDefense(pose){
+  const duck=this.duck,lean=this.lean
   super.readDefense(pose)
+  if(!this.practice&&(this.duck&&!duck||Math.abs(this.lean)>.68&&Math.abs(lean)<=.68)){
+   this.motionBeat.see(this.time,this.phase==='windup')
+  }
   const high=this.guard.every(Boolean)?1:0
   this.shell+=(high-this.shell)*(1-Math.exp(-(this.time-this.prevTime)/1800))
   this.prevTime=this.time
@@ -193,9 +203,10 @@ export class Bout extends Spar{
   const floor=this.level==='amateur'?765:this.level==='club'?645:555
   const ms=clamp(rhythm?.duration??this.range(860,1250)*tempo*this.fighter.tempo*this.cfg.pace*slow*(follow?.85-(h.jump||0):1+(h.delay||0))*
    (kind==='body'?1.14:kind==='hook'?1.08:kind==='uppercut'?1.23:1),kind==='uppercut'?floor+230:floor,1630)
-  this.change('windup',ms,fake&&h.showGap?[false,false]:covers(opposite(hand)))
+  const read=this.motionBeat.plan(this.time,ms,kind==='uppercut'?floor+230:floor,1630,this.intent)
+  this.change('windup',read?.duration??ms,fake&&h.showGap?[false,false]:covers(opposite(hand)))
   this.opponentStamina=Math.max(0,this.opponentStamina-(kind==='hook'?17:13))
-  this.emit('windup',{hand,kind,duration:this.until-this.start,follow,series:this.attackSeries,afterFeint:fake,readBeat:!!rhythm})
+  this.emit('windup',{hand,kind,duration:this.until-this.start,follow,series:this.attackSeries,afterFeint:fake,readBeat:!!rhythm,readMove:!!read})
  }
  defend(){
   super.defend()

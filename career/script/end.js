@@ -1,5 +1,5 @@
 import {close,trusted} from '../ties.js'
-import {read} from './page.js'
+import {read} from './page.js?v=47'
 import {finding,outcomeO,witness} from './threads.js'
 
 export function epilogue(s){

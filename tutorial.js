@@ -1,4 +1,4 @@
-import {Spar} from './spar.js?v=46'
+import {Spar} from './spar.js?v=47'
 
 export const reasons={
  sequence:['Same combination','He’s stepping across your punch. Change the order or delay it.'],

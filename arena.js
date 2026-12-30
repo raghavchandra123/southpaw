@@ -652,8 +652,8 @@ export function drawnFrame(canvas,state){
  for(const side of ['left','right']){
   const q=state.contacts?.[side]
   if(!q)continue
-  const {x,y,anchor,blocked,zone,power,pad}=q
-  contacts[side]={x,y,anchor,blocked,zone,power,pad}
+  const {x,y,anchor,blocked,zone,power,pad,missDirection}=q
+  contacts[side]={x,y,anchor,blocked,zone,power,pad,missDirection}
  }
  return {...state,motion,contacts,guard:state.guard?.slice(),opponentGuard:state.opponentGuard?.slice()}
 }
@@ -790,6 +790,21 @@ export function paintRing(canvas,s={}){
    const x=tx+(guarded?106:64)*hand
    const y=ty+(upper?76:26)
    contact(p,x,y,guarded,(age-43)/220,hand,side.strike)
+  }
+ }
+ // A missed pad leaves a brief mark where the fist actually went.
+ // Wait for the glove to pull back. Pending previews have no direction.
+ if(active&&s.equipment&&s.contacts){
+  for(const [key,age] of [['left',left.age],['right',right.age]]){
+   const event=s.contacts[key]
+   if(!event?.missDirection||event.zone!=='miss'||age<155||age>=675)continue
+   const px=max(-w/2+24,min(w/2-24,event.x))
+   const py=max(55,min(848,event.y))
+   start(px,py,fit,fit)
+   c.globalAlpha=cap((age-155)/70)*cap((675-age)/225)
+   p.oval(0,0,20,20,'#101521dc')
+   p.stroke('M-9 -9L9 9M9 -9L-9 9',6,'#ffae80')
+   end()
   }
  }
  if((hurt>.05||block>.05||flinch>.24)&&trans){

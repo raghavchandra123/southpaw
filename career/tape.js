@@ -1,5 +1,5 @@
-import {drawnFrame,paintRing} from '../arena.js?v=46'
-import {describeShot} from '../review-round.js'
+import {drawnFrame,paintRing} from '../arena.js?v=47'
+import {describeShot} from '../review-round.js?v=47'
 
 const frameSpan=1080,follow=740,hold=660
 const toSeconds=at=>(at/1000).toFixed(1)+'s'

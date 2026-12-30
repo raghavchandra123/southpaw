@@ -1,4 +1,4 @@
-import {page as p,ask as q,pick as o} from './page.js'
+import {page as p,ask as q,pick as o} from './page.js?v=47'
 import {outcomeO,sourceCount,dossier,witness,eligible,finding} from './threads.js'
 
 export const nine=[

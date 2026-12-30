@@ -1,6 +1,6 @@
 import {SparWork,work} from './camp.js'
 import {scored} from './judging.js'
-import {Bout} from '../rivals.js'
+import {Bout} from '../rivals.js?v=47'
 import {training} from '../equipment.js'
 
 export const stations={

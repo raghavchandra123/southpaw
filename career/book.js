@@ -1,15 +1,15 @@
 import {ruling,roundPoints,scored} from './judging.js'
-import {setting} from './cuts.js'
-import {validRoute} from './script/index.js'
+import {setting} from './cuts.js?v=47'
+import {validRoute} from './script/index.js?v=47'
 import {work} from './camp.js'
-import {progress,skills} from './honours.js'
+import {progress,skills} from './honours.js?v=47'
 import {trustNames,standing} from './ties.js'
-import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js'
-import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js'
+import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js?v=47'
+import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js?v=47'
 import {opponent,palettes} from '../fighters.js'
 import {voiceAvailable} from './sound.js'
 import {cornerAdvice} from './interval.js'
-import {cast,places} from './script/page.js'
+import {cast,places} from './script/page.js?v=47'
 export const $=id=>document.getElementById(id)
 export const put=(id,text)=>{if($(id).textContent!==String(text))$(id).textContent=text}
 export const money=sum=>'£'+sum.toLocaleString('en-GB')

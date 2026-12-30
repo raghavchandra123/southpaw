@@ -1,6 +1,6 @@
 # Southpaw
 
-[Play The Long Count](https://raghavchandra123.github.io/southpaw/?v=46#story) · [Free sparring](https://raghavchandra123.github.io/southpaw/?v=46#free) · [Live tutorial](https://raghavchandra123.github.io/southpaw/?v=46#tutorial)
+[Play The Long Count](https://raghavchandra123.github.io/southpaw/?v=47#story) · [Free sparring](https://raghavchandra123.github.io/southpaw/?v=47#free) · [Live tutorial](https://raghavchandra123.github.io/southpaw/?v=47#tutorial)
 
 A solo shadowboxing game for a laptop or projector, with a phone or computer as the camera. Open it in a recent desktop browser. There is no installation, account or separate server to set up.
 
@@ -18,13 +18,13 @@ Play as Danny Mercer in a fictional boxing drama set in East London. Your result
 There are 40 sessions, 400 rounds and 360 recovery breaks. Defaults give 13 hours 20 minutes of boxing, six hours of scheduled recovery and 20 minutes of countdowns. Including the scenes outside those intervals, allow roughly 20 hours for one career. Your pace, decisions, pauses and skips affect the actual length.
 
 * **Intervals** changes work time from 60 to 180 seconds and recovery from 30 to 120 seconds. Choose automatic starts or **Wait for me**. Adaptive difficulty starts on Easy. A run of completed contests at the same difficulty can move you up or down between sessions. Easy, Club and Pro can also be locked in manually.
-* **Between rounds**, watch the scene, make a choice or review a slow-motion exchange. Lower both hands into view, then hold one high beside your head for a second to choose that side. Hold both high to skip dialogue or start early. You can click instead. Decisions wait for an answer even when recovery runs out. Optional read-aloud requires a local English voice.
+* **Between rounds**, watch the scene, make a choice or review a slow-motion exchange. Lower both hands into view, then hold one high beside your head for a second to choose that side. Hold both high to skip dialogue or start early. You can click instead. Decisions wait for an answer even when recovery runs out. On the pads, an orange cross shows where a missed punch went. Optional read-aloud requires a local English voice.
 * **Career** shows saved results and your dialogue history. **Locker** has cosmetic glove designs you can buy with in-game earnings or unlock through training. Equipment has no scoring advantage.
 * **Saves** manages three careers. The game saves completed rounds and choices locally. Leaving an unfinished round lets you restart it. Export a backup before switching browsers, clearing site data or changing computers. A career backup is separate from the camera recordings.
 
 ## In the ring
 
-Free sparring offers 33 opponents and 60, 90 or 180 second rounds. **Surprise me** rotates through all opponents before repeating, while the game page stays open. Look for feints, changes of rhythm and openings after an attack. The first-person gloves follow your tracked hands and animate each strike. Aim at eye level for the head or lower for the chest and body. A shot can also miss or hit a glove or forearm.
+Free sparring offers 33 opponents and 60, 90 or 180 second rounds. **Surprise me** rotates through all opponents before repeating, while the game page stays open. Look for feints, changes of rhythm and openings after an attack. The first-person gloves follow your tracked hands and animate each strike. The bar under the clock shows your counter window after a block or evasion. Opponents can time a return against several repeated dips or slips on the same beat. A punch already in motion keeps its timing. Aim at eye level for the head or lower for the chest and body. A shot can also miss or hit a glove or forearm.
 
 **Marks** decide a scored round at the bell. Clean hits earn one, clean counters and committed shots from a set guard earn two. Meet the displayed clean-hit minimum. Percentage damage breaks a tie. Separate points track your personal best. In Story, a knockdown advantage wins that round 10 to 8 and you continue to the bell. Otherwise a round scores 10 to 9. Training drills have their own goals.
 

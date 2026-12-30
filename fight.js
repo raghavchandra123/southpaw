@@ -1,29 +1,29 @@
 import {counterLead,projectedWindow} from './counter-time.js'
 import {snapshot} from './map-log.js?v=46'
-import {RingHistory} from './ring-history.js'
-import {levels} from './spar.js?v=46'
-import {Bout,rivals} from './rivals.js'
+import {RingHistory} from './ring-history.js?v=47'
+import {levels} from './spar.js?v=47'
+import {Bout,rivals} from './rivals.js?v=47'
 import {fighters,opponent,drawOpponents} from './fighters.js'
 import {GloveTracker,coverage} from './gloves.js'
-import {Book,lineTag} from './career/book.js'
-import {Director} from './career/director.js'
+import {Book,lineTag} from './career/book.js?v=47'
+import {Director} from './career/director.js?v=47'
 import {Score,selection} from './career/sound.js'
-import {card,roundSpec,nextName} from './career/calendar.js'
-import {begin,settle,closeNight,scorecard,ending} from './career/career.js'
+import {card,roundSpec,nextName} from './career/calendar.js?v=47'
+import {begin,settle,closeNight,scorecard,ending} from './career/career.js?v=47'
 import {showCard} from './career/judging.js'
-import {WorkoutRound,resultFor} from './career/round.js'
-import {LiveLesson,reasons} from './tutorial.js?v=46'
+import {WorkoutRound,resultFor} from './career/round.js?v=47'
+import {LiveLesson,reasons} from './tutorial.js?v=47'
 import {Hands,version} from './current.js'
 import {Shots,toRing} from './strikes.js'
-import {paintRing} from './arena.js?v=46'
-import {RoundTape} from './career/tape.js'
+import {paintRing} from './arena.js?v=47'
+import {RoundTape} from './career/tape.js?v=47'
 import {StreamTime} from './stream-time.js'
 import {PixelReceiver} from './pixel-receiver.js'
-import {MacCamera} from './mac.js?v=46'
+import {MacCamera} from './mac.js?v=47'
 import {CornerAudio} from './corner-audio.js'
 import {Crowd} from './crowd.js'
-import {SessionRecorder} from './browser-record.js?v=46'
-import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings,spaceLeft,size} from './browser-fights.js?v=46'
+import {SessionRecorder} from './browser-record.js?v=47'
+import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings,spaceLeft,size} from './browser-fights.js?v=47'
 import {desktopLink} from './pair-desktop.js'
 
 let sessionRecordings
@@ -156,6 +156,7 @@ function setMode(s){
  $('recap').hidden=s!=='recap'
  if(s==='recap')$('recap').scrollTop=0
  $('lessonTarget').hidden=true
+ $('opening').hidden=true
  if(s!==mode){
   if(mode==='play'&&s!=='over'&&s!=='scene')crowd.stop()
   if(s==='pause'||s==='lobby')crowd.stop()
@@ -377,7 +378,7 @@ function makeGame(){
  return new Bout({rival,seconds:+$('duration').value,level:$('difficulty').value})
 }
 function cameraSettings(kind){
- return {roundId,detector:version,ruleset:'ring-4.6',mapVersion:game.practice?2:1,timing:'alignment-wide',format:tutorial?'tutorial':story?'career':'spar',rival:game.fighter?.id,level:game.level,seed:game.seed,seconds:game.seconds,
+ return {roundId,detector:version,ruleset:'ring-4.7',mapVersion:game.practice?2:1,timing:'alignment-wide',format:tutorial?'tutorial':story?'career':'spar',rival:game.fighter?.id,level:game.level,seed:game.seed,seconds:game.seconds,
    ...(story?{session:book.s.episode+1,round:book.s.round+1,kind:game.kind,place:game.place,focus:game.spar?.focus||null,plan:game.plan,careerId:book.s.id,rematch:game.opponentMemory,pattern:game.pattern}:{}),source:{input:kind,pipeline:latest?.pipeline,w:latest?.w,h:latest?.h,rate:latest?.rate,lens:latest?.lens}}
 }
 function prepare(kind,keepCamera=false){
@@ -731,14 +732,15 @@ function place(e){
  if(!map)return e
  const pt=toRing(e.aim,map.width)
  const contact=map.hit(pt.x,pt.y,12)
- const lead=basis==='capture'&&counter&&!e.earlyResolution?counterLead(e.timing?.turned?paths.turnTrail:paths.trail,+(e.hand==='right'),e):0
+ const timed=counter!==undefined
+ const lead=timed&&counter&&!e.earlyResolution?counterLead(e.timing?.turned?paths.turnTrail:paths.trail,+(e.hand==='right'),e):0
  const missDirection=contact.zone==='miss'?map.missDirection?.(pt.x,pt.y):null
  // A camera exposure before the opening can arrive after its first draw.
  // Match by unique expiry so a prior or already spent defense cannot leak.
  const visible=historyRing.grant
  const g=visible&&capture<visible.drawAt?visible:grant
- const defenseTime=basis==='capture'&&g?{until:g.until,elapsedMs:capture-g.drawAt,remainingMs:g.end-capture-lead}:null
- return {...e,contact:{...contact,missDirection,defenseTime,geometry:snapshot(map),displayedAt:map.t,mapBasis:basis,drawAt,guard,counterWindow:projectedWindow(counter,lead),rawCounterWindow:counter,counterLeadMs:lead,
+ const defenseTime=timed&&g?{until:g.until,elapsedMs:capture-g.drawAt,remainingMs:g.end-capture-lead}:null
+ return {...e,contact:{...contact,missDirection,defenseTime,geometry:snapshot(map),displayedAt:map.t,mapBasis:basis,drawAt,guard,counterBasis:timed?'capture':'decision',counterWindow:projectedWindow(counter,lead),rawCounterWindow:counter,counterLeadMs:lead,
   sampleCaptureMs:capture,mapAgeMs:basis==='capture'?capture-drawAt:null,centers:map.centers(),width:map.width}}
 }
 function beginSwing(e,t){
@@ -943,6 +945,11 @@ function handleEvents(){
    historyRing.defended(e)
    age[e.type==='block'?'block':'evade']=t;audio.play(e.type);fxGlow('#62f7e634')
    transient((e.type==='block'?'You blocked':e.slip?'Slipped!':'Dodged')+'\n'+(judging()?'Counter open':'+'+e.delta+' pts'),'var(--ice)')
+  }
+  if(e.type==='windup'&&e.readMove&&!game.sawRhythm&&t-(game.lastAlert??-Infinity)>7000){
+   game.sawRhythm=true;game.lastAlert=t
+   text('readTip','He’s timing your head movement.')
+   $('readTip').hidden=false
   }
   if(e.type==='read'&&t-(game.lastAlert??-Infinity)>7000){
    game.lastAlert=t
@@ -1245,6 +1252,13 @@ function draw(t){
  if(tutorial&&mode==='play')showLesson(targets)
  const drawAt=now()
  if(mode==='play'&&input!=='keys')historyRing.paint(targets,drawAt,state.opponentGuard,game)
+ if(mode==='play'&&!tutorial&&!game.practice){
+  const remaining=historyRing.opening(game,drawAt)
+  const node=$('opening')
+  const hidden=remaining<=0
+  if(node.hidden!==hidden)node.hidden=hidden
+  if(remaining)$('openingTime').style.transform='scaleX('+remaining+')'
+ }
  if(log.active&&paintSource&&paintSource!==lastRendered&&latest===paintSource){
   const m=paintSource
   const fromCapture=Number.isFinite(m.macCaptureMs)?drawAt-m.macCaptureMs:Number.isFinite(m.captureMs)&&frameOffset!==null?drawAt+frameOffset-m.captureMs:null

@@ -254,3 +254,10 @@ body:not([data-story=true]) :is(#saveWarning,#pauseWarning),body:is([data-mode=l
  #reelTip{font-size:1em}
  #reelTime{font-size:.84em}
 }
+
+/* The indicator below the clock is also the deadline used for camera replies. */
+#opening{position:absolute;left:50%;top:calc(100% + .35vh);transform:translateX(-50%);width:clamp(76px,16vh,20vw);background:#091327e6;color:var(--ice);border-radius:.45em;padding:.34em .5em .38em;font:900 italic clamp(11px,1.65vh,24px)/1 var(--font);text-align:center;text-transform:uppercase;letter-spacing:.06em}
+#opening i,#opening b{display:block}
+#opening i{margin:.26em .08em 0;overflow:hidden;transform:skew(-16deg);background:#33485a}
+#opening b{height:.37em;transform-origin:left;background:currentColor}
+body:not([data-mode=play]) #opening{display:none}

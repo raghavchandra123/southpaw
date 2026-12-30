@@ -3,8 +3,8 @@ import {socket,panel} from './pair-ui.js'
 import {jsQR} from './qr-tools.js'
 import {Uplink} from './uplink.js'
 import {PixelReceiver} from './pixel-receiver.js'
-import {FightLog,loadVideo,loadPages,deleteRound} from './browser-fights.js?v=46'
-import {SessionRecorder} from './browser-record.js?v=46'
+import {FightLog,loadVideo,loadPages,deleteRound} from './browser-fights.js?v=47'
+import {SessionRecorder} from './browser-record.js?v=47'
 
 const el=id=>document.getElementById(id)
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))

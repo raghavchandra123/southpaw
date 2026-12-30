@@ -283,7 +283,7 @@ export class Spar {
     // before the block cannot use a bonus earned during the pipeline
     // delay. Consumed, cancelled or superseded windows never pay again.
     const window=contact?.counterWindow
-    const byCapture=contact?.mapBasis==='capture'&&window!==undefined
+    const byCapture=(contact?.mapBasis==='capture'||contact?.counterBasis==='capture')&&window!==undefined
     const eligible=byCapture?!!window&&this.counterUntil>0&&window.until===this.counterUntil&&
       window.elapsedMs>=0&&window.remainingMs>0&&this.time-this.counterUntil<=400:this.bonus
     const liveCounter=eligible&&!weak&&!missed

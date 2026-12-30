@@ -2,7 +2,7 @@
 // silhouettes are the actual contact map that was used for this strike.
 import {restore} from './map-log.js?v=46'
 import {toRing} from './strikes.js'
-import {reasons} from './tutorial.js?v=46'
+import {reasons} from './tutorial.js?v=47'
 
 export function shotsIn(pages){
  const shots=new Map()
