@@ -29,6 +29,10 @@ export function panel(title,hint){
   const opts={errorCorrectionLevel:'L',margin:4}
   const width=(QRCode.create(value,opts).modules.size+8)*8
   await QRCode.toCanvas(code,value,{...opts,width})
+  // The encoder sets inline dimensions in physical pixels. Keep the full
+  // bitmap for resolution, but let the dialog size it in CSS pixels.
+  code.style.removeProperty('width')
+  code.style.removeProperty('height')
   code.hidden=false
  }
  function manual(text,value){

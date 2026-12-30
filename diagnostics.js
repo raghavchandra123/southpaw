@@ -1,6 +1,6 @@
 import {offerLink,acceptLink} from './pair-link.js'
-import {socket} from './pair-ui.js'
-import {jsQR,QRCode} from './qr-tools.js'
+import {socket,panel} from './pair-ui.js'
+import {jsQR} from './qr-tools.js'
 import {Uplink} from './uplink.js'
 import {PixelReceiver} from './pixel-receiver.js'
 import {FightLog,loadVideo,loadPages,deleteRound} from './browser-fights.js'
@@ -22,8 +22,20 @@ function pass(text){
 }
 function assert(ok,reason){if(!ok)throw Error(reason)}
 async function qr(value){
+ // Use the same layout and bitmap generator as both devices. Do not show
+ // the temporary pairing details while checking layout.
+ const ui=panel('Browser check','Checking the displayed QR size.')
+ ui.d.style.visibility='hidden'
  const c=document.createElement('canvas')
- await QRCode.toCanvas(c,value,{margin:4,width:620,errorCorrectionLevel:'L'})
+ try{
+  await ui.draw(value)
+  const width=ui.code.clientWidth
+  assert(ui.d.scrollWidth<=ui.d.clientWidth&&width>0&&width===ui.code.clientHeight,'Pairing code does not fit the dialog.')
+  c.width=c.height=Math.round(width*devicePixelRatio)
+  const ctx=c.getContext('2d')
+  ctx.imageSmoothingEnabled=false
+  ctx.drawImage(ui.code,0,0,c.width,c.height)
+ }finally{ui.done()}
  const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height)
  const result=jsQR(pixels.data,c.width,c.height)
  assert(result?.data===value,'Could not decode a pairing QR.')

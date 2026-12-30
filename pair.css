@@ -11,3 +11,7 @@
 .pairUi details{margin:12px auto 0;color:#dadfde;font-size:14px}
 .pairUi summary{cursor:pointer}
 .pairUi textarea{font-size:13px;width:95%;height:54px;display:block;margin:10px auto;padding:6px;background:#182128;color:white}
+
+.pairUi canvas{width:min(100%,52dvh)!important;height:auto!important;max-width:100%;aspect-ratio:1;image-rendering:pixelated}
+@media (max-width:520px){.pairUi{padding:14px}.pairUi strong{font-size:18px}.pairUi p{font-size:14px}}
+@media (max-height:560px) and (orientation:landscape){.pairUi{padding:10px}.pairUi p{margin:4px auto;font-size:13px}.pairUi canvas{width:min(100%,56dvh)!important;max-height:none}}
