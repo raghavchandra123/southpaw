@@ -1,17 +1,17 @@
 import {ruling,roundPoints,scored,showCard} from './judging.js'
 import {work} from './camp.js?v=49'
-import {Replay} from './tape.js?v=49'
+import {Replay} from './tape.js?v=50'
 import {padInstructions,outstanding} from './pads.js?v=49'
 import {scouting} from '../corner.js?v=48'
-import {scene} from './script/index.js?v=49'
-import {epilogue} from './script/end.js?v=49'
-import {cast,read} from './script/page.js?v=49'
-import {cutaway,setting} from './cuts.js?v=49'
-import {card,roundSpec,nextName} from './calendar.js?v=49'
-import {ending,currentRounds,scorecard,resolveChoice,rememberPage} from './career.js?v=49'
-import {stations} from './round.js?v=49'
-import {Interval,HandChoice,cornerAdvice,briefingMs,speakChoices} from './interval.js?v=48'
-import {$,put,node,money,lineTag,duration} from './book.js?v=49'
+import {scene} from './script/index.js?v=50'
+import {epilogue} from './script/end.js?v=50'
+import {cast,read} from './script/page.js?v=50'
+import {cutaway,setting} from './cuts.js?v=50'
+import {card,roundSpec,nextName} from './calendar.js?v=50'
+import {ending,currentRounds,scorecard,resolveChoice,rememberPage} from './career.js?v=50'
+import {stations} from './round.js?v=50'
+import {Interval,HandChoice,cornerAdvice,briefingMs,speakChoices} from './interval.js?v=50'
+import {$,put,node,money,lineTag,duration} from './book.js?v=50'
 import {opponent} from '../fighters.js'
 import {selection,voiceAvailable} from './sound.js'
 
@@ -37,9 +37,10 @@ export class Director{
   this.book=book;this.score=book.score;this.handlers=handlers
   this.hands=new HandChoice()
   this.replay=new Replay($('roundTape'),(text,index,total)=>{
-   put('reelTime','Round replay   '+index+' / '+total+'   ·   '+text.label)
+   put('reelTime',(this.studying?'Shot review  ·  '+this.studying.label+' × '+this.studying.count:'Round replay   '+index+' / '+total)+'   ·   '+text.label)
    put('reelTitle',text.headline);put('reelTip',text.tip)
   })
+  $('studyClip').onclick=()=>this.study()
   $('watchBack').onclick=()=>{
    if(!this.i?.ready||this.i.paused)return
    if(this.replay.active)this.replay.clear()
@@ -65,7 +66,8 @@ export class Director{
  get isAfter(){return !!this.after}
  get change(){return this.i?.phase+':'+this.i?.index+':'+this.i?.answered}
  open(keys=false,tape=[]){
-  this.after=null;this.keys=keys;this.tape=tape
+  this.after=null;this.keys=keys;this.tape=tape.clips||tape
+  this.lessons=tape.lessons||[];this.lessonIndex=0
   const s=this.story,e=card(s)
   this.load(scene(s),{seconds:s.round&&!ending(s)?s.rest:0,automatic:ending(s)||s.automatic,tail:ending(s)?800:4650})
   put('sceneNumber','Act '+(e.act+1)+'   /   '+e.title)
@@ -82,6 +84,7 @@ export class Director{
  }
  load(page,options){
   this.i=new Interval(page,options)
+  this.studying=null;$('studyClip').hidden=true
   this.manual=false;this.replay.clear();$('watchBack').hidden=true;$('reel').hidden=true
   this.last=performance.now();this.hands.reset()
   this.lastGesture=-Infinity;this.current=null
@@ -190,15 +193,35 @@ export class Director{
   }
   this.gesture()
  }
+ study(){
+  const i=this.i
+  if(!i?.ready||i.paused||!this.hasRound||this.replay.active||!this.lessons?.length)return false
+  this.studying=this.lessons[this.lessonIndex]
+  this.hands.reset();this.last=performance.now()
+  if(!this.replay.start([this.studying.clip],Infinity)){this.studying=null;return false}
+  this.lessonIndex=(this.lessonIndex+1)%this.lessons.length
+  this.showReel();this.meters()
+  return true
+ }
  showReel(){
+  // A hold started during a replay must never start the next round.
+  this.hands.reset();this.lastGesture=-Infinity;this.gesture()
   const r=this.replay.active
+  if(!r&&this.studying){
+   this.studying=null
+   // Leave the player a moment to read the next task after a manual review.
+   this.i.offset=Math.min(this.i.offset,Math.max(0,this.i.tail-2500))
+  }
+  const next=this.lessons?.[this.lessonIndex]
+  $('studyClip').hidden=r||!next
+  if(next)put('studyClip','R  ·  Review '+next.label+' × '+next.count)
   $('reel').hidden=!r
   $('briefing').hidden=r
   $('readAloud').hidden=r
   if(r)this.score.silence()
   else this.narrate()
   $('watchBack').hidden=!r&&(!this.tape?.length||this.i.auto&&this.i.remaining<this.i.tail+5000)
-  put('watchBack',r?'See next round':'Replay')
+  put('watchBack',this.studying?'Back to briefing':r?'See next round':'Replay')
  }
  act(which){
   const i=this.i
@@ -229,17 +252,18 @@ export class Director{
   if(!i)return
   if(i.asking){
    for(const n of [0,1])$('answer'+n).children[2].style.width=(h.side===n?h.progress*100:0)+'%'
-   put('chooseHint',this.keys?'Choose with 1 / 2 or click':h.armed?'Hold one hand high beside your head  ·  or press 1 / 2':h.note+'  ·  or press 1 / 2')
+   put('chooseHint',this.keys?'Choose with 1 / 2 or click':h.armed?'Hold one hand high, elbow in  ·  or press 1 / 2':h.note+'  ·  or press 1 / 2')
   }
   const optional=i.auto?'Rest  ·  Lower hands to enable skipping':h.note
-  const hold=this.keys?'':!h.armed?optional:h.side===2?'Hold  '+Math.round(h.progress*100)+'%':i.ready?'Both hands high to continue':'Both hands high to skip'
+  const hold=this.keys?'':!h.armed?optional:h.side===2?'Hold  '+Math.round(h.progress*100)+'%':this.replay.active?'Both hands high and apart to skip replay':i.ready?'Both hands high and apart to continue':'Both hands high and apart to skip'
   put('gesture',i.asking?'Your call':this.isAfter?'Enter  /  Next':this.keys?'Enter  /  Next':hold)
  }
  observe(m,t){
   if(!this.i||this.keys||this.i.paused||document.hidden)return
   this.lastGesture=t
-  const action=this.hands.update(m,t,!this.asking)
+  const action=this.hands.update(m,t,!this.asking,!this.asking)
   this.gesture()
+  if(action===2&&this.replay.active){this.replay.clear();this.showReel();return}
   if(action===2)this.act('skip')
   if(this.asking&&action!==null&&action!==2)this.answer(action)
  }
@@ -248,13 +272,13 @@ export class Director{
   if(!i)return
   if(i.delay){
    put('restTime',clock(i.remaining))
-   put('restLabel',i.remaining?'Recovery':i.asking?'Your call':i.ready?'Ready':'Take your time')
+   put('restLabel',this.studying?'On hold':i.remaining?'Recovery':i.asking?'Your call':i.ready?'Ready':'Take your time')
    $('restFill').style.width=i.remaining/i.delay*100+'%'
   }
   if(i.line)$('sentence').children[0].style.transform='scaleX('+Math.min(1,i.offset/i.duration)+')'
   if(i.ready&&i.auto&&this.hasRound){
    const sec=Math.max(i.remaining,i.tail-i.offset)
-   put('continueScene',sec>0?'Start now  ·  '+clock(sec):this.score.speaking?'Start now':'Start round')
+   put('continueScene',this.studying?'Start round':sec>0?'Start now  ·  '+clock(sec):this.score.speaking?'Start now':'Start round')
   }
  }
  tick(t){
@@ -263,7 +287,7 @@ export class Director{
   // Never skip dialogue due to a slow asset, a blocked tab or waking a Mac.
   const dt=Math.min(350,Math.max(0,t-this.last))
   this.last=t
-  i.tick(dt,!!this.score.speaking)
+  if(!this.studying)i.tick(dt,!!this.score.speaking)
   if(!this.keys&&t-this.lastGesture>225&&this.lastGesture!==-Infinity){
    this.lastGesture=-Infinity
    this.hands.reset();this.hands.note='Step into view';this.gesture()
@@ -288,6 +312,7 @@ export class Director{
  }
  key(k){
   if(!this.i||this.i.paused)return false
+  if(k==='r')return this.study()
   if(this.asking){
    if(k==='1')this.answer(0)
    else if(k==='2')this.answer(1)
@@ -332,7 +357,7 @@ export class Director{
   this.gesture();this.narrate()
  }
  stop(){
-  this.i=null;this.after=null;this.transcribing=false;this.tape=[];this.replay.clear()
+  this.i=null;this.after=null;this.transcribing=false;this.tape=[];this.lessons=[];this.studying=null;this.replay.clear()
   this.hands.reset();this.score.stop()
   if($('transcript').open)$('transcript').close()
  }

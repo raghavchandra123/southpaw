@@ -85,3 +85,29 @@ test('longer corner advice gets reading time and a slow voice is bounded after a
  const read=speakChoices([{label:'Wait here.',cost:130},{label:'Keep walking',effects:{cash:50}}],70)
  assert.match(read,/Left. Wait here. Unavailable. Right. Keep walking. Pays 50 pounds./)
 })
+test('resting hands together or on the crown cannot accept a dialogue shortcut',()=>{
+ for(const kind of ['together','cross','crown','brow']){
+  const c=new HandChoice()
+  const both=kind!=='brow'
+  for(let t=0;t<=3600;t+=40){
+   const p=sample(.52,.51)
+   if(t>=520){
+    p.p[15]=[kind==='cross'?.4:kind==='together'?.51:.55,.124,0,.97]
+    if(both)p.p[16]=[kind==='cross'?.6:kind==='together'?.49:.45,.124,0,.97]
+    if(kind==='crown'||kind==='brow'){
+     p.p[13]=[.72,.34,0,.97];p.p[14]=[.28,.34,0,.97]
+    }
+   }
+   assert.equal(c.update(p,t,both,both),null,kind)
+  }
+ }
+})
+test('raising one hand first does not swallow a deliberate two-hand shortcut',()=>{
+ const c=new HandChoice(),actions=[]
+ for(let t=0;t<5600;t+=40){
+  const p=sample(t<450?.52:.10,t<2000?.55:.11)
+  const a=c.update(p,t,true,true)
+  if(a!==null)actions.push([a,t])
+ }
+ assert.deepEqual(actions,[[2,3360]])
+})

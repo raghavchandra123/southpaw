@@ -127,3 +127,16 @@ test('a covered centre and tucked elbow require the right height, stance and a f
  assert(!coverage([low,b],[false,false]).low[0])
  assert.equal(cornerAdvice(null),'')
 })
+
+test('a tracked glove follows the wrist across the middle and stays continuous at the nose',()=>{
+ for(const w of [470,980,1600,2000])for(const side of [-1,1]){
+  const pose=x=>({x:side*x,y:0,elbowX:side*.54,extension:0})
+  const at=x=>side*glovePosition(pose(x),side,w).x
+  assert(at(-.18)<0)
+  assert(at(.25)>0)
+  for(let x=-.3;x<=.35;x+=.01){
+   const dx=at(x+.01)-at(x)
+   assert(dx>=0&&dx<23)
+  }
+ }
+})

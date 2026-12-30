@@ -1,7 +1,7 @@
 import {sparFocus,work} from './camp.js?v=49'
 import {fightPlan} from '../corner.js?v=48'
 import {fighters,opponent} from '../fighters.js'
-import {stations} from './round.js?v=49'
+import {stations} from './round.js?v=50'
 
 // No scene text is loaded onto the calendar. A future opponent, venue and
 // contract can depend on a choice made just before the opening bell.

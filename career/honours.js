@@ -1,4 +1,4 @@
-import {nights} from './calendar.js?v=49'
+import {nights} from './calendar.js?v=50'
 
 // A good session gets one stamp for a skill regardless of round length,
 // result or difficulty. Count completed sessions only. One night on the bag

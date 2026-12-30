@@ -597,7 +597,7 @@ export function setupRecordings() {
         toggle.disabled = true
         pane.textContent = 'Reading punches…'
         try {
-          const [{shotsIn,mountReview}, pages] = await Promise.all([import('./review-round.js?v=49'), loadEvents(round.id)])
+          const [{shotsIn,mountReview}, pages] = await Promise.all([import('./review-round.js?v=50'), loadEvents(round.id)])
           if (token !== revision) { pane.hidden = true; toggle.textContent = 'Review punches'; return }
           mountReview(pane, shotsIn(pages), round, (i,t,player) => videoAction(round,round.clips[i],i,player,true,t), player => {
             if (panelPlaying === player) { reset(); status.textContent = '' }

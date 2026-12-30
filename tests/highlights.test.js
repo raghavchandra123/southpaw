@@ -11,6 +11,7 @@ function input(){
    tape.record({type:'punch',at,number:++number,hand:'left',zone:'head',...features},at)
    for(const c of tape.picks.values())if(c.at===at&&complete)c.frames.push({t:at+620})
   },
+  review(){return tape.review([],'fight')},
   finish(kind='fight'){
    const result=tape.finish([],kind)
    assert(result.length<=4)
@@ -65,4 +66,29 @@ test('a light miss still explains where the fist went',()=>{
  const [c]=r.finish('ladder')
  assert.equal(c.key,'miss')
  assert.match(c.text.tip,/down/)
+})
+
+test('a common bracing issue gets the first replay and a separate manual example',()=>{
+ const r=input()
+ r.punch(1000,miss)
+ r.punch(3250,block)
+ r.punch(5550,{braced:true,braceReason:'target'})
+ r.punch(7900,{braced:true,braceReason:'target'})
+ r.punch(10200,{braced:true,braceReason:'target'})
+ r.punch(12700,{counter:true})
+ r.punch(15200,{weak:true,decision:{weakReasons:['tired']}})
+ const {clips,lessons}=r.review()
+ assert.equal(clips[0].key,'brace')
+ assert.equal(clips[1].key,'reply')
+ assert.equal(clips.length,4)
+ assert.equal(lessons.length,4)
+ assert.equal(lessons[0].count,3)
+ assert.match(lessons[0].clip.text.tip,/height/)
+ assert.match(lessons.find(x=>x.clip.key==='light').clip.text.tip,/stamina/)
+ assert.deepEqual(r.review(),{clips:[],lessons:[]})
+})
+test('the last incomplete shot cannot get a manual review button',()=>{
+ const r=input()
+ r.punch(1000,{braced:true},false)
+ assert.deepEqual(r.review(),{clips:[],lessons:[]})
 })

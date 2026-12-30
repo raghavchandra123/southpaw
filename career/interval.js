@@ -1,3 +1,5 @@
+import {braceNote} from './form.js?v=50'
+
 // No wall clock timers. Pause or hide the game and even an unanswered
 // decision is still there when you get back. A scene can overrun recovery.
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
@@ -14,7 +16,7 @@ export function briefingMs(task, tip){
 export function speakChoices(options, cash){
  return options.map((o,i)=>{
   const amount=o.cost||o.effects?.cash
-  const price=o.cost>cash?' Unavailable.':amount?' '+(o.cost?'Costs ':'Pays ')+Math.abs(amount)+' pounds.':''
+  const price=o.cost>cash?' Unavailable.':amount&&!o.label.includes('£')?' '+(o.cost?'Costs ':'Pays ')+Math.abs(amount)+' pounds.':''
   return (i?'Right. ':'Left. ')+o.label.replace(/([^.!?])$/,'$1.')+price
  }).join(' ')
 }
@@ -77,7 +79,7 @@ export class HandChoice{
   this.hold=null;this.side=null;this.progress=0;this.count=0
   this.note='Lower both hands into view'
  }
- update(m,t,allowBoth=false){
+ update(m,t,allowBoth=false,onlyBoth=false){
   const p=m?.p,a=m?.aspect
   if(!Number.isFinite(t)||!Number.isFinite(a)||a<=0||![0,11,12].every(i=>visible(p?.[i]))||
      ![15,16].every(i=>visible(p[i],.42))){
@@ -97,12 +99,36 @@ export class HandChoice{
   // Hold an individual hand clear of the face to make a selection.
   const aside=i=>{
    const dx=Math.abs(p[15+i][0]-p[0][0])*a
+   // Hands resting on the crown and a towel at the hairline can put
+   // the wrists above the eyes. Only reject that shape when we can see
+   // a raised elbow extending well outside a wrist near the head.
+   const elbow=p[13+i],shoulder=p[11+i]
+   if(dx<.39*width&&visible(elbow)&&elbow[1]<shoulder[1]&&
+      Math.abs(elbow[0]-p[0][0])*a>dx+.43*width&&
+      Math.abs(elbow[0]-shoulder[0])*a>.30*width)return false
    const overBrow=nose-p[15+i][1]>Math.min(.34*width,nose*.65)
    return dx>(overBrow?.15:.29)*width
   }
   if(!allowBoth&&high.every(Boolean)){this.reset();return null}
   const low=[15,16].map(i=>p[i][1]>nose+.09*width)
-  const side=high[0]&&low[1]&&aside(0)?0:high[1]&&low[0]&&aside(1)?1:high[0]&&high[1]&&allowBoth?2:null
+  // Resting both hands together on the head is common between rounds.
+  // Keep them apart and clear of the face for a deliberate shortcut.
+  const separated=(p[15][0]-p[16][0])*a*Math.sign(p[11][0]-p[12][0])>.35*width
+  const two=allowBoth&&high.every(Boolean)&&separated&&aside(0)&&aside(1)
+  // With no question on screen, slowly raising one hand before the
+  // other must not consume a one-hand answer and disarm the shortcut.
+  const side=two?2:onlyBoth?null:high[0]&&low[1]&&aside(0)?0:high[1]&&low[0]&&aside(1)?1:null
+  // A wrist hovering near eye level can briefly cross the line as a tired
+  // arm shakes. Ignore those samples without adding time or changing sides.
+  const near=i=>{
+   const rise=nose-p[15+i][1],dx=Math.abs(p[15+i][0]-p[0][0])*a
+   return rise>Math.min(.11*width,nose*.55)&&dx>(rise>Math.min(.28*width,nose*.6)?.105:.24)*width
+  }
+  if(side===null&&this.side!==null&&this.last!==null&&t-this.last<=135&&this.uncertain<2&&
+     (this.side===2?separated&&near(0)&&near(1):low[1-this.side]&&near(this.side))){
+   this.uncertain++
+   return null
+  }
   // The wrist is still in view on the same side. Skip one or two
   // borderline confidence samples, without crediting time across the gap.
   if(!visible(p[15])||!visible(p[16])){
@@ -146,7 +172,7 @@ export function cornerAdvice(r){
  if(r.miss>r.thrown*.38)return r.kind==='pads'?'Watch the centre of the pads. Let the target come to you.':'Most misses went wide of solid contact. Move the target point in a little.'
  if(r.lowGas>r.thrown*.2)return 'Try shorter bursts. Give the gold bar a moment to refill.'
  if(r.touches>r.thrown*.36)return 'Lots of light touches. Finish each extension and bring your glove home.'
- if(r.braced>=2&&r.braced>=r.landed*.23)return 'The opponent read a pattern. Switch hand or height, then change the timing.'
+ if(r.braced>=2&&r.braced>=r.landed*.23)return braceNote([r])||'He was set for the shot. Switch hand or height, then change the timing.'
  if(r.kind==='counter'&&!r.won)return 'Start the reply as you slip or block. Keep it short.'
  if(r.blocked>r.thrown*.36)return 'You found the gloves. Try the ribs when both hands go up.'
  if(r.taken>r.guarded)return 'Try keeping the free hand at your cheek through each attack.'

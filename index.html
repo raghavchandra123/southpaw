@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=48"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=49"><link rel="preload" href="./art/cover.webp" as="image"></head>
+<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=48"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=50"><link rel="preload" href="./art/cover.webp" as="image"></head>
 <body data-mode="lobby" data-story="true">
 <canvas id="ring" aria-hidden="true"></canvas>
 <div id="cover" aria-hidden="true"></div><div id="vignette"></div><div id="glow"></div>
@@ -91,7 +91,7 @@
   <div id="briefing" hidden><div class="tag" id="nextRound"></div><div id="taskName"></div><div id="taskText"></div><div id="coachTip"></div></div>
  </div>
  <div id="storyControls">
-  <button id="reviewScene">Text</button><button id="watchBack" hidden>Replay</button><button id="readAloud" title="Read dialogue using a local English voice">Read aloud</button>
+  <button id="reviewScene">Text</button><button id="studyClip" hidden aria-keyshortcuts="R" title="Review one example. Recovery pauses while you watch."></button><button id="watchBack" hidden>Replay</button><button id="readAloud" title="Read dialogue using a local English voice">Read aloud</button>
   <span class="spacer"></span><div id="gesture"></div><button id="nextLine">Next</button><button id="continueScene">Skip scene</button>
  </div>
 </div>
@@ -116,6 +116,13 @@
  <div id="books">
   <section id="recordsTab" hidden>
    <p id="careerLine"></p><div id="totals" class="dataGrid"></div>
+   <details id="form" hidden>
+    <summary>Fight form <span id="formHint"></span></summary>
+    <div class="formControls">
+     <label for="formSelect">Scored rounds</label><select id="formSelect" aria-label="Difficulty and input"></select>
+    </div>
+    <div id="formStats" aria-live="polite"></div>
+   </details>
    <p id="badges"></p><div id="standings"></div>
    <h3>Session history</h3><div id="pastNights"></div>
   </section>
@@ -128,7 +135,7 @@
    <label>Subtitles<select id="speech"><option value="no">Text only</option><option value="yes">Read aloud</option></select></label></div>
    <p id="voiceAvailability"></p>
    <div class="settings"><label>Round replay<select id="showReel"><option value="auto">When there is time</option><option value="off">Off</option></select></label></div>
-   <p>Replay freezes on the target you faced. An orange cross shows a miss and the arrow shows how to adjust. A gold ring marks a block. Replays use the time left in your break.</p>
+   <p>Replay freezes on the target you faced. An orange cross shows a miss and the arrow shows how to adjust. A gold ring marks a block. Automatic replays use the time left in your break. Press R during a briefing to review one example and pause the clock.</p>
    <p id="paceHelp"></p>
   </section>
   <section id="glovesTab" hidden>
@@ -150,12 +157,13 @@
 </dialog>
 <dialog id="transcript"><div class="bookHead"><h2>In the corner</h2><button id="transcriptClose">Back</button></div><div id="textLog"></div></dialog>
 <dialog id="help"><h2>Win the round</h2>
-<p><strong>Story</strong> Choose a camera or keyboard to start. Sessions combine bag work, pads, sparring and free fights. In a break, lower both hands into view, then hold one hand high beside your head to pick that side. You can also click or press 1 / 2. Both hands high skip text or start the next round. You can pause at any time.</p>
+<p><strong>Story</strong> Choose a camera or keyboard to start. Sessions combine bag work, pads, sparring and free fights. Between rounds, lower both hands into view. Hold one hand high beside your head, elbow in, to choose that side. Or click or press 1 / 2. Raise both hands high and apart to skip dialogue or a replay. Lower and raise again to start. During a briefing, press R to review a shot. Pause at any time.</p>
 <p><strong>Pad work</strong> A small orange cross shows where a missed punch went. In a one-two, swap hands and hit the other pad within one second. For changes of level, land at a different height from your last clean shot.</p>
 <p><strong>Round marks</strong> Land cleanly for one mark, two for a counter or a committed shot from a set guard. Opponents get two for a clear hit or one through a partial guard. Blocks, taps, misses and braced hits earn no marks. Most marks wins at the bell once you meet the clean hit minimum shown on your side. Land a clean hit per 24 seconds, rounded up for the whole round. Damage percentage breaks a scoring tie. The separate points total tracks your personal best.</p>
 <p><strong>Scoring</strong> A knockdown advantage wins the round. Each fight round is worth 10 to the winner and 9 to the loser, or 8 after a knockdown advantage. After a knockdown you carry on to the bell. Camp targets are separate. A loss moves the story forward. Pause and save to replay only the unfinished round.</p>
 <p><strong>Free sparring</strong> Throw either hand at any time. Aim at eye level for the head or lower for chest and body. Shots can miss or catch a glove or forearm. Body shots drain the other boxer’s stamina. Change levels when they brace.</p>
 <p><strong>Braced</strong> Your punch landed for reduced damage. A boxer can anticipate a repeated target, rhythm or hand, or a run of punches with little visible shoulder movement. The shot details show the reason. Try a different opening. No big windup needed.</p>
+<p><strong>Your hands</strong> Turquoise means that hand can block a straight. Tight means you can block an uppercut. Blue Ribs means you can block a body shot on that side. A raised hand may still be recovering from a punch. Check Career, then Fight form to compare scored rounds.</p>
 <p><strong>Defense</strong> Hold your fists by your cheeks to block. Slip a straight by shifting your head sideways or duck as a hook comes in. Blue body shots go under a high guard. Slip, duck with a hand up, or tuck the elbow and lower that fist to your chest with the other hand up. On Club and Pro, slip sideways or bring both fists close in front of your cheeks for a violet uppercut. Ducking into one hurts. The bar under the clock shows how long you can counter after a successful defense. Repeating the same head movement gives away your timing.</p>
 <p><strong>Stamina</strong> The thin bar below your health refills between punches. Taps, rushed shots and exhausted punches do no damage. In free sparring a knockout ends the fight. In Story you get back up and finish the round.</p>
 <p><strong>Setup</strong> Place the camera near chest height and face it with space to move. Keep your head, elbows and wrists in view. Start with easy shadowboxing. No gloves required. Pace counts detected punches over five seconds. Shot speed estimates how long each hand takes to extend. Lower times mean quicker extension. Quicker and slower compare recent shots with the same hand and style. This estimate can be off by several frames. It does not set damage. A camera cannot measure impact force.</p>
@@ -164,4 +172,4 @@
 <div class="row"><button id="dismiss" class="primary">Got it</button><button id="last">Export last round</button></div></dialog>
 <dialog id="break"><div class="tag">Time out</div><h2>In your corner</h2><p><span id="restNote"></span> Catch your breath. The clock is stopped. <span id="pausedCam">Silent recording continues when available.</span></p>
 <p id="pauseWarning" hidden></p><button id="pauseLibrary" hidden>Save tracking</button><button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="skip" hidden>Skip step</button><button id="end">End round</button></div></dialog>
-<script type="module" src="./fight.js?v=49"></script></body></html>
+<script type="module" src="./fight.js?v=50"></script></body></html>

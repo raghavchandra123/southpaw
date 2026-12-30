@@ -1,10 +1,11 @@
-import {nights,card,category,opponentId,roundSpec,finalCard} from './calendar.js?v=49'
+import {nights,card,category,opponentId,roundSpec,finalCard} from './calendar.js?v=50'
 import {fighters} from '../fighters.js'
-import {stations} from './round.js?v=49'
+import {stations} from './round.js?v=50'
+import {validForm} from './form.js?v=50'
 import {roundPoints} from './judging.js'
 import {work} from './camp.js?v=49'
-import {skillMarks,awards,progress} from './honours.js?v=49'
-export {skillMarks} from './honours.js?v=49'
+import {skillMarks,awards,progress} from './honours.js?v=50'
+export {skillMarks} from './honours.js?v=50'
 
 export const gloves=[
  ['rust','Oxide',0],['blue','Royal',180],['ink','Midnight',390],['jade','South Bank',680],
@@ -186,7 +187,7 @@ export function validSave(s){
      (!own(r,'mixed')||r.mixed===true&&!own(r,'level'))&&['loss','draw','win'].includes(r.result)&&
      (r.lane==='camp'&&r.vs===null||lanes.includes(r.lane)&&own(fighters,r.vs))&&
      ['us','them','success','played','purse','rank'].every(a=>validInt(r[a]))))return false
-  return s.reports.every(r=>plain(r)&&validLevel(r)&&own(stations,r.kind)&&own(fighters,r.vs)&&typeof r.won==='boolean'&&
+  return s.reports.every(r=>plain(r)&&validLevel(r)&&validForm(r)&&own(stations,r.kind)&&own(fighters,r.vs)&&typeof r.won==='boolean'&&
    ['bell','stopped','knockout'].includes(r.reason)&&['clean','left','right','head','chest','body','braced','touches',
      'landed','blocked','miss','thrown','counters','guarded','evades','attacks','taken','combo','breaks','interrupted',
      'dropsFor','dropsAgainst','lowGas','ms','timed','points','goal','value'].every(k=>validInt(r[k]))&&

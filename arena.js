@@ -1,6 +1,6 @@
 import {room,audience,floors} from './venues.js'
 import {trainingMap,paintEquipment} from './equipment.js?v=49'
-import {glovePosition} from './gloves.js'
+import {glovePosition} from './gloves.js?v=50'
 import {opponent,palettes} from './fighters.js'
 import {arenaTargets} from './aim.js'
 // Original vector artwork for Southpaw. Logical viewport height is 900 units.

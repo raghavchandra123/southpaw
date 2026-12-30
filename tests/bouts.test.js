@@ -248,3 +248,54 @@ test('shot review joins asynchronous timings across storage pages and seeks by l
  assert.equal(clipPosition({receiptMs:8800},clips),null)
  assert.equal(clipPosition(punch,[]),null)
 })
+
+test('older braced shots never get clean-shot praise or an invented reason',()=>{
+ for(const braceReason of [undefined,null,'unrecognised','toString','__proto__']){
+  const r=describeShot({punch:{braced:true,counter:true,number:7,at:5000,braceReason}})
+  assert.equal(r.status,'Braced')
+  assert.match(r.advice,/less damage/)
+  assert.doesNotMatch(r.advice,/clean|opening|shoulder|same hand/i)
+ }
+})
+
+test('a long run at the ribs draws a delayed step and a change of height lets the rival reset',()=>{
+ for(const level of ['amateur','club','pro']){
+  const m=new RingMemory(level)
+  let t=0
+  for(const [i,dt] of [712,980,790,1020,1350,760,890].entries()){
+   t+=dt
+   m.learn({x:i%2?.09:-.16,y:1.5},i%2?'left':'right',t)
+   if(i<6)assert.equal(m.move(t+510),0)
+  }
+  assert.equal(m.move(t),0)
+  assert.equal(m.move(t+160),0)
+  const position=m.move(t+650)
+  if(level==='amateur')assert.equal(position,0)
+  else assert(position>.8)
+  m.learn({x:.35,y:.25},'left',t+650)
+  assert.equal(m.move(t+650),position)
+  assert.equal(m.move(t+1200),0)
+ }
+})
+
+test('the hand indicators share the judge’s timing after a tuck, high guard and punch',()=>{
+ const g=bout('fight',{level:'club'})
+ const up={guard:[true,true],coverage:{tight:true,low:[false,false]}}
+ g.readDefense(up)
+ assert(!g.blockWindow().tight)
+ g.time=90;g.readDefense(up)
+ assert(g.blockWindow().tight&&g.blockWindow().ready)
+ g.duck=true
+ assert(!g.blockWindow().tight)
+ const low={guard:[false,true],coverage:{low:[true,false]}}
+ g.readDefense(low)
+ assert(!g.blockWindow().ribs[0])
+ g.time=185;g.readDefense(low)
+ assert(g.blockWindow().ribs[0])
+ g.lastThrow=60
+ assert(!g.blockWindow().ready)
+ g.time=268;g.readDefense(low)
+ assert(g.blockWindow().ready)
+ g.stamina=8
+ assert(!g.blockWindow().ready)
+})

@@ -1,8 +1,8 @@
 import {signatures} from './corner.js?v=48'
 import {HeadRhythm} from './footwork.js?v=47'
-import {RingMemory} from './reads.js'
+import {RingMemory} from './reads.js?v=50'
 import {opponent} from './fighters.js'
-import {Spar} from './spar.js?v=47'
+import {Spar} from './spar.js?v=50'
 
 // Profiles are tendencies. Each exchange is chosen on the active fight
 // clock, using previous actions. No change to a committed punch in flight.

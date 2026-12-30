@@ -1,6 +1,7 @@
 import {SparWork,work} from './camp.js?v=49'
+import {roundForm} from './form.js?v=50'
 import {scored} from './judging.js'
-import {Bout} from '../rivals.js?v=48'
+import {Bout} from '../rivals.js?v=50'
 import {training} from '../equipment.js?v=49'
 import {punchGap,padGoal,updatePads,outstanding} from './pads.js?v=49'
 
@@ -166,7 +167,8 @@ export class WorkoutRound extends Bout{
 
 // Store enough for a useful season record without copying poses, the camera
 // stream, or a potentially huge event array into the campaign save.
-export function resultFor(summary,ms){
+export function resultFor(summary,ms,input,log){
+ const form=roundForm(summary,input,log)
  const s=summary,clean=s.clean.filter(x=>!x.weak&&!x.braced)
  const count=k=>clean.filter(x=>x.zone===k).length
  const left=clean.filter(x=>x.hand==='left').length,right=clean.length-left
@@ -175,7 +177,7 @@ export function resultFor(summary,ms){
  const memory=clean.length>=6&&head/clean.length>.72?'high':
   clean.length>=5&&Math.max(left,right)/clean.length>.73?(left>right?'left':'right'):
   cleanCounter>=3?'counter':s.attacks>=6&&s.defended-s.evades>.7*s.attacks?'shell':null
- return {level:s.level,...(s.objective?.pad?{pad:s.objective.pad}:{}),won:!!s.won,needMoves:s.objective?.needMoves||0,focus:s.focus||null,minimum:s.card?.needed||0,judgeYou:s.card?.you||0,judgeThem:s.card?.them||0,reason:s.reason,kind:s.kind,vs:s.rival,goal:s.objective?.goal,value:s.objective?.value,
+ return {level:s.level,...(form?{form}:{}),...(s.objective?.pad?{pad:s.objective.pad}:{}),won:!!s.won,needMoves:s.objective?.needMoves||0,focus:s.focus||null,minimum:s.card?.needed||0,judgeYou:s.card?.you||0,judgeThem:s.card?.them||0,reason:s.reason,kind:s.kind,vs:s.rival,goal:s.objective?.goal,value:s.objective?.value,
   dropsFor:s.dropsFor||0,dropsAgainst:s.dropsAgainst||0,points:s.score,clean:clean.length,left,right,head,body,chest,braced:s.bracedHits,touches:s.lightHits,
   landed:s.landed,blocked:s.blocked,miss:s.missed,thrown:s.thrown,counters:cleanCounter,guarded:s.defended,
   evades:s.evades,attacks:s.attacks,taken:s.hitsTaken,combo:s.comboBest,breaks:s.guardBreaks,

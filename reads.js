@@ -18,6 +18,7 @@ export class RingMemory{
  }
  learn(aim,hand,at){
   const a=this.history
+  if(this.level!=='amateur')this.readLow(aim,at)
   this.next=this.tempo=null
   if(!Number.isFinite(aim?.x)||!Number.isFinite(aim?.y)){a.length=0;return}
   const gap=at-a.at(-1)?.at
@@ -54,6 +55,29 @@ export class RingMemory{
    return this.next
   }
  }
+ // Repeated shots down the middle at the ribs invite a visible step.
+ // Take the cue exclusively from past targets. Following a moving target
+ // still scores, and changing height brings the opponent back across.
+ readLow(aim,at){
+  const old=this.circle
+  let to=0
+  const a=this.history
+  if(aim?.y>=1&&Number.isFinite(aim.x)&&a.length>=6&&at-a.at(-6).at<9400&&
+     at-a.at(-1).at>=190&&at-a.at(-1).at<2350){
+   const low=a.slice(-6).filter(h=>h.y>=1)
+   if(low.length>=5){
+    const x=low.reduce((v,h)=>v+h.x,aim.x)/(low.length+1)
+    to=x>0?-.92:.92
+    if(old?.to&&at-old.at<1590&&(old.to===to||Math.abs(x)<.28)){
+     old.at=at
+     return
+    }
+   }
+  }
+  if(!to&&(!old?.to||at-old.at>=2100))return
+  const from=this.move(at)
+  this.circle={at,start:at,from,to}
+ }
  // Step into the open lane in the few hundred milliseconds before the
  // anticipated punch. If it never arrives, recover back to the centre.
  returnAt(at,desired){
@@ -68,6 +92,18 @@ export class RingMemory{
   return {duration,hand}
  }
  move(at){
+  const c=this.circle
+  if(c&&at-c.at<2100){
+   const span=Math.max(345,Math.abs(c.to-c.from)*360)
+   const progress=Math.min(1,Math.max(0,(at-c.start-(c.to?180:60))/span))
+   const shift=c.from+(c.to-c.from)*progress
+   const fade=Math.min(1,(c.at+2100-at)/510)
+   if(fade===1&&c.to||progress<1)return shift
+   if(c.to)return fade*shift+(1-fade)*this.predict(at)
+  }
+  return this.predict(at)
+ }
+ predict(at){
   const f=this.next
   if(!f)return 0
   const distance=at-f.start-f.gap

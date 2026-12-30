@@ -1,6 +1,6 @@
 import {contactFrame,focusContact} from './contact.js?v=49'
-import {drawnFrame,paintRing} from '../arena.js?v=49'
-import {describeShot} from '../review-round.js?v=49'
+import {drawnFrame,paintRing} from '../arena.js?v=50'
+import {describeShot} from '../review-round.js?v=50'
 
 const frameSpan=1080,follow=740,hold=660
 const toSeconds=at=>(at/1000).toFixed(1)+'s'
@@ -32,16 +32,16 @@ function classify(e){
 const missCue={Left:'Aim a little further right.',Right:'Aim a little further left.',
  High:'Bring the next shot down.',Low:'Bring the next shot up.'}
 const braceCue={sequence:'Change the order of your combination.',target:'Try the other side or change height.',
- rhythm:'Wait a beat before throwing again.',lowSupport:'Reset at your cheek. Keep shoulders visible.',
+ rhythm:'Wait a beat before throwing again.',lowSupport:'Keep your torso visible. Reset between shots.',
  sameHand:'Lead with the other hand.',expectsHead:'He read the head shot. Aim lower.'}
-const lightCue={shortSeries:'Bring your hand home between shots.',shortStroke:'Finish the jab, then bring it back.',
+const lightCue={spike:'Keep your wrist and elbow in view.',shortSeries:'Bring your hand home between shots.',shortStroke:'Finish the jab, then bring it back.',
  rushed:'Let that hand return before throwing again.',lowVisibility:'Keep your whole arm in view.',
  lowCommitment:'Extend from guard, then come straight back.',tired:'Let the stamina bar refill.',push:'Keep your other hand at your cheek.',
  reach:'Stay balanced as you extend.',slow:'Aim for a quick, relaxed jab.'}
 function clipTip(e,kind){
  if(e.missed)return missCue[e.contact?.missDirection]||'Aim closer to the centre.'
- if(e.blocked)return 'Try the gap between his gloves.'
- if(e.braced)return braceCue[e.braceReason]||'Change your target or timing.'
+ if(e.blocked)return e.contact?.zone==='glove'?'Try the gap between his gloves.':'Try the other side of his guard.'
+ if(e.braced)return braceCue[e.braceReason]||'He anticipated it. Vary your target or timing.'
  if(e.weak)return lightCue[e.decision?.weakReasons?.find(k=>lightCue[k])]||'Reset your guard between punches.'
  if(kind==='pair')return 'Opposite hands, opposite pads, within a second.'
  if(kind==='ladder')return 'Change height between clean hits.'
@@ -78,12 +78,23 @@ function usable(c){
  return c.frames.length>=6&&c.frames.at(-1).t>=c.at+155
 }
 const positive=['reply','break','head','body','chest','move','cover']
+const issues=['brace','light','guard','miss']
+const issueNames={brace:'Braced',light:'Light',guard:'Blocked',miss:'Miss'}
+function cueKey(key,e){
+ const topic=key==='brace'?e.braceReason:key==='light'?e.decision?.weakReasons?.find(k=>lightCue[k]):
+  key==='guard'?(e.contact?.zone==='glove'?'glove':'arm'):e.contact?.missDirection
+ return key+'/'+(topic||'unknown')
+}
 function selectClips(items,kind,counts){
  const training=['bag','pads','pair','ladder'].includes(kind)
  const defensive=kind==='guard'
  // If the player missed repeatedly, offer an aim correction first.
  const placement=counts.get('miss')>=2?['miss','guard']:['guard','miss']
  const fixes=defensive?['hit',...placement,'brace','light']:training?['miss','light']:[...placement,'brace','light','hit']
+ // If bracing or light contact dominates, show that before another miss.
+ const n=k=>counts.get(k)||0
+ const priority=!training&&!defensive&&['brace','light'].find(k=>n(k)>=3&&issues.every(other=>n(k)>=n(other)))
+ if(priority)fixes.unshift(priority)
  const best=defensive?['move','cover',...positive]:positive
  const extra=defensive?['miss','guard','reply']:counts.get('brace')>=2?['brace','move','cover']:['move','hit','brace','cover']
  const choices=items.filter(usable).sort((a,b)=>b.quality-a.quality||b.at-a.at)
@@ -110,9 +121,9 @@ function selectClips(items,kind,counts){
  // A short break can show one clear correction and a successful example.
  take(fixes)
  take(best)
- if(!training&&clips.length===2&&clips[0].key!=='miss'&&positive.includes(clips[1]?.key)&&clips[1].at<clips[0].at)clips.reverse()
+ if(!priority&&!training&&clips.length===2&&clips[0].key!=='miss'&&positive.includes(clips[1]?.key)&&clips[1].at<clips[0].at)clips.reverse()
  if(training)take(['body','chest','head'])
- else{take(placement);take(extra)}
+ else{take(placement);if(priority&&clips[0]?.key===priority)take(placement);if(clips.length<4)take(extra)}
  while(clips.length<4){
   const pick=choices.find(a=>clips.every(b=>apart(a,b)))
   if(!pick)break
@@ -150,9 +161,14 @@ export class RoundTape{
  }
  record(e,t){
   const info=classify(e)
-  if(!info||this.recents.length<4||t-this.last>180)return
+  if(!info)return
   const [key,base]=info
   this.counts.set(key,(this.counts.get(key)||0)+1)
+  if(issues.includes(key)){
+   const id=cueKey(key,e)
+   this.counts.set(id,(this.counts.get(id)||0)+1)
+  }
+  if(this.recents.length<4||t-this.last>180)return
   const old=this.picks.get(key)
   const quality=base+Math.min(.45,(e.damage||0)*.09)+(clearHeight(e) ? .6 : 0)
   if(old&&!old.closed&&old.at+follow>t)return
@@ -161,12 +177,27 @@ export class RoundTape{
   // Keep the decisive moment, never the raw camera packet.
   this.picks.set(key,{at:t,quality,key,e,frames:this.recents.slice(),closed:false})
  }
- finish(timing,kind){
+ finish(timing,kind){return this.review(timing,kind).clips}
+ review(timing,kind){
   const time=new Map(timing.map(r=>[r.number,r]))
-  const picks=selectClips([...this.picks.values(),...this.first.values()],kind,this.counts)
-  const chosen=picks.map(c=>({...c,text:caption(c.e,time.get(c.e.number),kind)}))
+  const all=[...this.picks.values(),...this.first.values()]
+  const describe=c=>({...c,text:caption(c.e,time.get(c.e.number),kind)})
+  const clips=selectClips(all,kind,this.counts).map(describe)
+  // Player-initiated individual reviews are separate from the automatic reel.
+  // They reuse the same frames and can surface issues outside the four cuts.
+  const lessons=[]
+  for(const key of issues){
+   // A hard shot may be a poor example of the player's usual mistake.
+   const frequency=c=>this.counts.get(cueKey(key,c.e))||0
+   const c=[...clips,...all].filter(c=>c.key===key&&usable(c)).sort((a,b)=>frequency(b)-frequency(a))[0]
+   if(!c)continue
+   const count=this.counts.get(key)
+   lessons.push({label:issueNames[key],count,clip:c.text?c:describe(c)})
+  }
+  const score=s=>s.clip.key==='brace'&&s.count>=3?Infinity:s.count
+  lessons.sort((a,b)=>score(b)-score(a))
   this.reset()
-  return chosen
+  return {clips,lessons}
  }
 }
 

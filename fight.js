@@ -1,30 +1,30 @@
 import {counterLead,projectedWindow} from './counter-time.js'
 import {snapshot} from './map-log.js?v=49'
 import {RingHistory} from './ring-history.js?v=49'
-import {levels} from './spar.js?v=47'
-import {Bout,rivals} from './rivals.js?v=48'
+import {levels} from './spar.js?v=50'
+import {Bout,rivals} from './rivals.js?v=50'
 import {fighters,opponent,drawOpponents} from './fighters.js'
-import {GloveTracker,coverage} from './gloves.js'
-import {Book,lineTag} from './career/book.js?v=49'
-import {Director} from './career/director.js?v=49'
+import {GloveTracker,coverage} from './gloves.js?v=50'
+import {Book,lineTag} from './career/book.js?v=50'
+import {Director} from './career/director.js?v=50'
 import {Score,selection} from './career/sound.js'
-import {card,roundSpec,nextName} from './career/calendar.js?v=49'
-import {begin,settle,closeNight,scorecard,ending} from './career/career.js?v=49'
+import {card,roundSpec,nextName} from './career/calendar.js?v=50'
+import {begin,settle,closeNight,scorecard,ending} from './career/career.js?v=50'
 import {showCard} from './career/judging.js'
 import {padProgress} from './career/pads.js?v=49'
-import {WorkoutRound,resultFor} from './career/round.js?v=49'
-import {LiveLesson,reasons} from './tutorial.js?v=47'
+import {WorkoutRound,resultFor} from './career/round.js?v=50'
+import {LiveLesson,reasons} from './tutorial.js?v=50'
 import {Hands,version} from './current.js'
 import {Shots,toRing} from './strikes.js'
-import {paintRing} from './arena.js?v=49'
-import {RoundTape} from './career/tape.js?v=49'
+import {paintRing} from './arena.js?v=50'
+import {RoundTape} from './career/tape.js?v=50'
 import {StreamTime} from './stream-time.js'
 import {PixelReceiver} from './pixel-receiver.js'
-import {MacCamera} from './mac.js?v=49'
+import {MacCamera} from './mac.js?v=50'
 import {CornerAudio} from './corner-audio.js'
 import {Crowd} from './crowd.js'
-import {SessionRecorder} from './browser-record.js?v=49'
-import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings,spaceLeft,size} from './browser-fights.js?v=49'
+import {SessionRecorder} from './browser-record.js?v=50'
+import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings,spaceLeft,size} from './browser-fights.js?v=50'
 import {desktopLink} from './pair-desktop.js'
 
 let sessionRecordings
@@ -610,9 +610,9 @@ $('skip').onclick=()=>{
 }
 $('end').onclick=()=>{$('break').close();if(story){goHome();return}game.finish('retired');handleEvents()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
-// A navigation may arrive while a camera permission prompt is still
-// outstanding. Invalidate the pending run before the new track resolves.
-window.addEventListener('pagehide',()=>{if(macActive)goHome()})
+// Navigation can interrupt an in-flight strike, a recovery, or a device
+// permission request. Close the Pixel journal as well as its silent video.
+window.addEventListener('pagehide',()=>{if(macActive||input==='pixel'&&log.active)goHome()})
 // Refinement is optional. A swing already shown in play must still resolve
 // once, using the last valid pose, before tracking, the stream or time stops.
 function settlePending(reason){
@@ -658,10 +658,13 @@ function frame(m,at){
  }
  const interrupted=gap>425||at-prevFrame>=500
  const bell=game.remaining<=clamp(gap,0,180)
+ // At the bell the last sample may complete timing and recovery of an
+ // existing strike. Never credit a new punch or use a post-bell pose.
+ const atBell=bell&&mode==='play'&&nextPose.ready&&!interrupted&&gap>0&&gap-game.remaining<=.001
  if(!nextPose.ready||interrupted||bell){
   const reason=!nextPose.ready?'unready':interrupted?'gap':'bell'
   settlePending(reason)
-  endSpeeds(reason)
+  if(!atBell)endSpeeds(reason)
   if(!game||game.done||mode==='scene')return
  }
  pose=nextPose
@@ -671,7 +674,11 @@ function frame(m,at){
  const review=paths.speedReview
  const movement=paths.update(f,live?pose:{...pose,events:[]})
  if(paths.speedReview!==review)endSpeeds('gap')
- if(live)for(const r of paths.speedReview.drain(paths.trail))recordSpeed(r)
+ if(live||atBell)for(const r of paths.speedReview.drain(paths.trail))recordSpeed(r)
+ if(atBell){
+  for(const e of pose.events)if(e.type==='recover'||e.type==='reject')game.motion(e)
+  endSpeeds('bell')
+ }
  if(changed)journal('settings',{settings:{...log.meta.settings,streamId:stream,w:m.w,h:m.h,rate:m.rate,lens:m.lens}})
  frameAt=at;frameOffset=clockOffset;paintSource=m
  if(pose.recentered)event({type:'recenter',calibration:detector.base,at:game.time})
@@ -1068,7 +1075,7 @@ function finish(){
   }
  }else text('saved','Keyboard preview. No camera measurements saved.')
  if(story){
-  settle(book.s,resultFor(s,game.time))
+  settle(book.s,resultFor(s,game.time,input,speedLog))
   book.save(false)
   if(ending(book.s)){
    // Keep the last camera window until a closing choice has been made.
@@ -1076,7 +1083,7 @@ function finish(){
    openScene()
   }else{
    if(log.active)closeLog(s)
-   if(filming)highlights=tape.finish(speedLog,game.judged?'fight':game.kind)
+   if(filming)highlights=tape.review(speedLog,game.judged?'fight':game.kind)
    prepare(input,true)
   }
  }
@@ -1168,16 +1175,22 @@ function showLesson(map){
   ring.style.top=center.y/9+'%'
  }
 }
-function showPose(){
+function showHands(gloves,blocks){
  const keys=input==='keys'
- const gloves=mitts.read(now())
+ const tight=blocks?.ready&&blocks.tight&&(keys||gloves.every(Boolean))
  hands.forEach((el,i)=>{
-  const hand=gloves[i]
-  const visible=keys||!!hand
-  el.classList.toggle('up',visible&&!!pose?.guard?.[i])
-  const desc=!visible?' ?':pose?.coverage?.tight&&(keys||gloves.every(Boolean))?' Tight':pose?.coverage?.low?.[i]?' Ribs':keys?'':hand.y<-.17?' High':hand.y<.37?' Face':hand.y<1.07?' Chest':' Low'
-  el.textContent=(i?'R':'L')+desc
+  const hand=gloves?.[i],visible=keys||!!hand
+  const ribs=visible&&blocks?.ready&&blocks.ribs[i]
+  const up=visible&&(blocks?blocks.ready&&blocks.covered[i]:!!pose?.guard?.[i])
+  el.classList.toggle('up',up)
+  el.classList.toggle('tucked',!!ribs)
+  const desc=!visible?' ?':tight?' Tight':ribs?' Ribs':keys?'':hand.y<-.17?' High':hand.y<.37?' Face':hand.y<1.07?' Chest':' Low'
+  const label=(i?'R':'L')+desc
+  if(el.textContent!==label)el.textContent=label
  })
+}
+function showPose(gloves,blocks){
+ const keys=input==='keys'
  text('info',keys?'KEYBOARD':!feed?'Camera off':pose?.framing||liveFps+' fps'+(lagRing.length>=4?' · ~'+Math.round(med(lagRing))+' ms':''))
  if(keys)return
  const ctx=$('skeleton').getContext('2d'),p=latest?.p
@@ -1198,7 +1211,9 @@ function showPose(){
  }
  for(const i of [0,15,16]){
   if(!p[i]||i>0&&!gloves[i-15])continue
-  ctx.fillStyle=i===0?'#ffedd8':pose?.guard[i-15]?'#79ffec':'#ff6b3d'
+  const rib=blocks?.ready&&blocks.ribs[i-15]
+  const high=blocks?blocks.ready&&blocks.covered[i-15]:pose?.guard?.[i-15]
+  ctx.fillStyle=i===0?'#ffedd8':rib?'#71ceff':high?'#79ffec':'#ff6b3d'
   const g=gloves[i-15]
   const dx=g?120+g.x*w:X(i),dy=g?50+g.y*w:Y(i)
   const x=clamp(dx,16,224),y=clamp(dy,16,164)
@@ -1240,7 +1255,12 @@ function draw(t){
  if(mode==='countdown'&&t-mark>=3000)startPlay(t)
  if(mode==='play'&&input==='keys')keyStep(t)
  if((mode==='play'||mode==='countdown'))command(t)
- if(!$('hud').hidden&&t-posePaint>60){showPose();posePaint=t}
+ const gloves=input==='keys'?null:mitts.read(t)
+ if(!$('hud').hidden&&(mode==='play'||t-posePaint>60)){
+  const blocks=mode==='play'?game.blockWindow():null
+  showHands(gloves,blocks)
+  if(t-posePaint>60){showPose(gloves,blocks);posePaint=t}
+ }
  if(flashUntil&&t>=flashUntil){$('glow').style.boxShadow='';flashUntil=0}
  if(mode==='over'&&input!=='keys'&&t-storePaint>900){text('saved',log.status()+' · '+endNote);storePaint=t}
  const idle=['over','lobby','pause'].includes(mode)
@@ -1250,7 +1270,7 @@ function draw(t){
  state.vest=story&&game&&(game.kind!=='fight'||book.s.episode<8)
  state.place=game?.place||(tutorial?'gym':'hall')
  state.fighter=game?.fighter?.id||(tutorial?'rook':freePick)
- state.gloves=input==='keys'?null:mitts.read(t)
+ state.gloves=gloves
  state.ownKit=book.s.kit
  if(game)Object.assign(state,{equipment:game.equipment,lead:game.lead,stepX:game.stepX,slipX:game.slipX,leftStyle:styles.left,rightStyle:styles.right,attackHand:game.attackHand,attackKind:game.attackKind,phase:game.phase,pressure:game.pressure,opponentGuard:game.opponentGuard,opponentStamina:game.opponentStamina})
  for(const k of Object.keys(age))state[k]=Math.max(0,t-age[k])

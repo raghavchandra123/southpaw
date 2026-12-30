@@ -2,7 +2,7 @@
 // silhouettes are the actual contact map that was used for this strike.
 import {restore} from './map-log.js?v=49'
 import {toRing} from './strikes.js'
-import {reasons} from './tutorial.js?v=47'
+import {reasons} from './tutorial.js?v=50'
 
 export function shotsIn(pages){
  const shots=new Map()
@@ -43,11 +43,11 @@ export function describeShot({punch:e,receipt:r,timing:t,recovery,hit}){
  const broke=e.guardBreak||hit?.guardBreak||/\bBreak\b/.test(r?.status)
  const status=e.missed?'Miss':e.blocked?'Blocked':e.braced?'Braced':e.weak?'Light':broke?'Guard break':e.counter?'Counter':'Clean'
  const zone=e.missed?r?.direction||e.contact?.missDirection:e.blocked?e.contact?.zone:e.zone
- const braces=reasons[e.braceReason]
+ const braces=Object.hasOwn(reasons,e.braceReason)?reasons[e.braceReason]:null
  const light=(e.decision?.weakReasons||r?.weakReasons||[]).map(k=>why[k]).filter(Boolean)
  const advice=e.missed?'The ring shows the estimated aim, outside the scoring target.':
   e.blocked?'Your punch met the '+(zone||'guard')+' before it could land.':
-  braces?braces.join('. '):e.weak?light.join(' ')||'A short or unclear stroke did no damage.':
+  e.braced?braces?.join('. ')||'He was set for the shot. It did less damage. Change height or wait a beat.':e.weak?light.join(' ')||'A short or unclear stroke did no damage.':
   broke?'You broke through the guard and left an opening.':
   e.counter?'A clean reply in the opening after your defence.':
   r?.timing==='Early'?'Contact came before the counter window.':

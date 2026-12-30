@@ -152,6 +152,14 @@ export class Spar {
     this.score+=delta
     return delta
   }
+  // Both the live hand indicators and the referee use this window,
+  // including the short grace period and the reset after throwing.
+  blockWindow(){
+    const covered=this.lastCovered.map((v,i)=>this.time-v<=115&&this.exposed[i]<=this.time)
+    const ribs=this.lowSince.map((v,i)=>v!==null&&this.time-v>=86&&covered[1-i])
+    const tight=this.centerSince!==null&&this.time-this.centerSince>=86&&covered.every(Boolean)&&!this.duck
+    return {covered,ribs,tight,ready:this.stamina>=9&&this.time-this.lastThrow>150}
+  }
   defend(){
     const kind=this.attackKind,hand=this.attackHand,hook=kind==='hook',i=side(hand)
     this.attacks++
@@ -163,11 +171,9 @@ export class Spar {
     const duck=!upper&&this.duckAt>=this.start&&this.time-this.duckAt<=580&&(!body||this.guard.some(Boolean))
     const slip=!hook&&this.slipAt>=this.start&&this.time-this.slipAt<=580
     const avoided=duck||slip
-    const covered=this.lastCovered.map((v,i)=>this.time-v<=115&&this.exposed[i]<=this.time)
-    const lowCover=this.lowSince[i]!==null&&this.time-this.lowSince[i]>=86&&covered[1-i]
-    const tight=this.centerSince!==null&&this.time-this.centerSince>=86&&covered.every(Boolean)&&!this.duck
+    const {covered,ribs,tight,ready}=this.blockWindow(),lowCover=ribs[i]
     const shield=upper?tight:body?lowCover:covered[i]&&(covered[1-i]||!hook)
-    const block=shield&&this.stamina>=9&&this.time-this.lastThrow>150
+    const block=shield&&ready
     this.unanswered=block&&!avoided&&covered.every(Boolean)?this.unanswered+1:0
     const decision={...atImpact(this),unanswered:this.unanswered,covered,coverAgeMs:this.lastCovered.map(t=>elapsed(this.time,t)),
       exposedForMs:this.exposed.map(t=>Math.max(0,t-this.time)),

@@ -56,7 +56,11 @@ export class GloveTracker{
 export function glovePosition(h,side,w){
  const fit=Math.min(1,w/1350),extent=h.extension
  const spread=side*h.x
- const wide=(285+spread*315)*fit
+ // Open a clear view between a normal guard, then take the spread
+ // away as a glove crosses the nose. A fixed offset strands both hands
+ // on their starting sides even after the wrists have crossed.
+ const space=clamp((spread+.05)/.29)
+ const wide=(285*space*(2-space)+spread*315)*fit
  const x=side*clamp(wide*(1-.73*extent)+spread*80*extent*fit,-w*.21,w*.435)
  const y=clamp((517+258*h.y)*(1-extent*.62)+(332+184*h.y)*extent*.62,245,936)
  return {x,y,elbow:clamp(side*h.elbowX*340+300,300,745)*fit*side,
