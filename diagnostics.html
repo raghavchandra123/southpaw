@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Southpaw · Browser check</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./icon.svg">
+<style>
+body{background:#111a26;color:#fff3df;font:17px/1.5 system-ui;max-width:620px;padding:4vh 20px;margin:auto}
+a,li{color:#cbea9a}button{border:none;background:#d2ff58;padding:12px 20px;border-radius:8px;font:700 17px system-ui}
+button:disabled{opacity:.6}canvas[hidden]{display:none}canvas{max-width:100%;display:block;margin:18px auto}#result{font-weight:bold}
+</style></head>
+<body><a href="./">Back to Southpaw</a><h1>Browser check</h1>
+<p>Test both ends of the video link in this tab using a moving pattern. The check uses no camera or microphone. It saves and removes its own short sample in this browser.</p>
+<button id="run">Run check</button>
+<ol id="steps"></ol><p id="result" role="status"></p>
+<canvas width="640" height="360" id="pattern" hidden></canvas>
+<script type="module" src="./diagnostics.js"></script></body></html>

@@ -18,6 +18,10 @@ The game runs entirely in the browser. The camera model and its WebAssembly runt
 
 Camera rounds save tracking and silent video by default in the game browser's IndexedDB. No audio is captured. If phone tracking falls back to pose data only, the Mac can save tracking but no video. **Recordings** lets you review, download and delete rounds. Browser storage is limited and can be cleared or evicted. Export anything you want to keep. Recording starts at camera setup for a round and includes pauses. Stop the phone camera on the phone when finished.
 
+## Check your browser
+
+[Run the video check](https://raghavchandra123.github.io/southpaw/diagnostics.html) to send a generated pattern between two WebRTC peers on one device, run the pose worker and replay a temporary recording. It never opens the camera or microphone.
+
 ## Development
 
 The root is a static site. Serve it over HTTPS or on localhost. Run `npm test` with Node 22 or newer. There are no runtime npm installs. The tests cover the detector, combat, camera timing, QR exchange, streaming and model startup. See [third-party notices](NOTICE.md).

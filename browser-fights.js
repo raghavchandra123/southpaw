@@ -363,7 +363,7 @@ export function setupRecordings() {
     const row = element('section', null, 'libraryRound')
     const head = element('div', null, 'libraryHead')
     const source = round.settings?.source?.input ?? round.clips[0]?.source
-    const label = source === 'pixel' ? 'Pixel' : source === 'mac' ? 'Mac' : 'Camera'
+    const label = source === 'pixel' ? 'Pixel' : source === 'mac' ? 'Device' : 'Camera'
     head.append(element('strong', label + ' · ' + new Date(round.startedAt).toLocaleString()))
     const erase = button('Delete', () => {
       erase.hidden = true

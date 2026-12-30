@@ -1,5 +1,5 @@
-// One owner of the video stream. Signaling uses the existing authenticated
-// WebSocket. Phone inference is a fallback when there is no receiving worker.
+// One owner of the video stream. Signaling uses the paired data
+// channel. Phone inference is a fallback when there is no receiving worker.
 import {VideoPeer} from './relay.js'
 // Only retry in response to a live Mac invitation. Failed negotiations leave
 // Pixel tracking running until a replacement actually produces a pose.

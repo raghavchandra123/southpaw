@@ -268,7 +268,7 @@ function preloadPose(){
  warmed=true
  // Warm the HTTP cache while the player pairs the two devices.
  for(const file of ['pose.task','wasm/vision_wasm_internal.wasm','wasm/vision_wasm_internal.js']){
-  const resource=new URL(['.','vendor',file].join('/'),import.meta.url)
+  const resource=new URL('./vendor/'+file,import.meta.url)
   void fetch(resource,{cache:'force-cache'}).then(r=>r.arrayBuffer()).catch(()=>{})
  }
 }
