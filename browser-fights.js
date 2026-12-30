@@ -107,9 +107,10 @@ const busy = id => roundClips(id).some(c => c.status === 'REC' || c.status === '
 
 // Keep the existing Fight JSON layout for offline detector replay. Construct
 // large arrays in small pieces so long rounds never need one giant JSON string.
-function exportJSON(meta, pages, videos) {
-  try {
-    const parts = [JSON.stringify({...meta, clips: videos}).slice(0, -1)]
+function trackingBlob(meta, pages, videos) {
+    const clean = pages.at(-1)?.landed
+    const summary = clean ? {...meta.summary,clean} : meta.summary
+    const parts = [JSON.stringify({...meta, summary, clips: videos}).slice(0, -1)]
     for (const key of ['frames', 'events', 'journal']) {
       parts.push(',"' + key + '":[')
       let separator = ''
@@ -122,8 +123,11 @@ function exportJSON(meta, pages, videos) {
       parts.push(']')
     }
     parts.push('}')
-    return download(new Blob(parts, {type: 'application/json'}), basename(meta) + '.json')
-  } catch { return false }
+    return new Blob(parts, {type: 'application/json'})
+}
+function exportJSON(meta, pages, videos) {
+  try { return download(trackingBlob(meta, pages, videos), basename(meta) + '.json') }
+  catch { return false }
 }
 
 export class FightLog {
@@ -140,12 +144,19 @@ export class FightLog {
     this.pages = []
     this.page = {frames: [], events: [], journal: []}
     this.frameCount = 0
+    this.lastFrame = null
     this.begin = this.lastFlush = performance.now()
     this.save = {failed: false, done: false, deleted: false}
     this.flushOnHide = () => this.flush()
     globalThis.addEventListener?.('pagehide', this.flushOnHide)
     globalThis.document?.addEventListener?.('visibilitychange', this.flushOnHide)
     this.flush(true)
+  }
+
+  updateSettings(settings) {
+    if (!this.active || this.meta.id !== settings.roundId) return false
+    this.meta.settings = snapshot(settings)
+    return true
   }
 
   frame(frame, detector) {
@@ -193,7 +204,7 @@ export class FightLog {
       if (save.failed || save.deleted) return
       await checkpoint(meta, part, page)
       if (meta.finishedAt) save.done = true
-    }).catch(() => { save.failed = true })
+    }).catch(() => { save.failed = true; this.onFailure?.(meta.id) })
   }
 
   finish(summary = {}) {
@@ -202,7 +213,17 @@ export class FightLog {
     globalThis.removeEventListener?.('pagehide', this.flushOnHide)
     globalThis.document?.removeEventListener?.('visibilitychange', this.flushOnHide)
     this.meta.finishedAt = new Date().toISOString()
-    this.meta.summary = snapshot(summary)
+    // The library lists hundreds of rounds. Store the full per-hit
+    // details with the final page rather than reloading all geometry
+    // just to list a career. Restore them for tracking exports.
+    const copy = snapshot(summary)
+    if (Array.isArray(copy.clean)) {
+      this.page.landed = copy.clean
+      copy.cleanCount = copy.clean.length
+      delete copy.clean
+    }
+    this.meta.frameCount = this.frameCount
+    this.meta.summary = copy
     this.flush(true)
   }
 
@@ -219,7 +240,7 @@ export class FightLog {
   download() {
     if (!this.meta || this.save.deleted) return false
     const videos = roundClips(this.meta.id).map(c => c.meta).filter(Boolean)
-    return exportJSON(this.meta, [...this.pages, this.page], videos)
+    return exportJSON(this.meta, this.active ? [...this.pages, this.page] : this.pages, videos)
   }
 }
 
@@ -300,6 +321,28 @@ function button(label, action) {
   return control
 }
 
+const sessionOf = r => r.settings?.format === 'career' && r.settings.careerId
+  ? r.settings.careerId + ':' + r.settings.session : ''
+export const videoBytes = rows => rows.reduce((n,r) => n + r.clips.reduce((s,c) => s + (c.bytes || 0),0),0)
+export const size = n => n < 1e9 ? (n/1e6).toFixed(1) + ' MB' : (n/1e9).toFixed(2) + ' GB'
+export async function spaceLeft() {
+  try {
+    const {usage,quota} = await globalThis.navigator?.storage?.estimate?.() || {}
+    if (Number.isFinite(usage) && quota > 0) return {usage, quota, free: Math.max(0, quota - usage)}
+  } catch {}
+}
+export async function archiveRows(rows, video, check, progress) {
+  const key = rows.length && sessionOf(rows[0])
+  if (!key || !rows.every(r => sessionOf(r) === key)) throw Error('Choose one session')
+  const {sessionZip} = await import('./browser-archive.js')
+  const tracking = async ({clips, ...meta}) => {
+    const pages = await loadPages(meta.id)
+    if (!pages.length) throw Error('Tracking unavailable')
+    return trackingBlob(meta, pages, clips)
+  }
+  return sessionZip(rows, {video, check, progress, tracking, loadVideo})
+}
+
 export function setupRecordings() {
   const get = id => document.getElementById(id)
   if (get('roundLibrary')) return
@@ -311,14 +354,18 @@ export function setupRecordings() {
   title.id = 'libraryTitle'
   head.append(title, button('Close', () => dialog.close()))
   const info = element('p', 'Silent video and tracking stay in this browser. Download a copy to keep it if site data is cleared or storage runs low.')
+  const space = element('p')
   const list = element('div')
   const status = element('p')
   status.setAttribute('role', 'status')
-  dialog.append(head, info, status, list)
+  const filters = element('div', null, 'libraryActions filters')
+  const backups = element('div', null, 'libraryActions')
+  dialog.append(head, info, space, filters, backups, status, list)
   document.body.append(dialog)
-  let preview, url, revision = 0, timer
+  let preview, url, panelPlaying, revision = 0, timer
   function reset() {
     revision++
+    panelPlaying = null
     clearTimeout(timer)
     if (preview) {
       preview.pause()
@@ -331,8 +378,8 @@ export function setupRecordings() {
   }
   dialog.addEventListener('close', () => { reset(); list.replaceChildren() })
 
-  async function videoAction(round, clip, index, panel, watch) {
-    if (watch) reset()
+  async function videoAction(round, clip, index, panel, watch, spot = null) {
+    if (watch) { reset(); panelPlaying = panel }
     const token = revision
     status.textContent = 'Loading video…'
     try {
@@ -344,6 +391,19 @@ export function setupRecordings() {
         video.controls = video.muted = video.playsInline = true
         video.onerror = () => {
           if (video === preview) status.textContent = 'Playback unavailable. Try downloading this clip.'
+        }
+        if (Number.isFinite(spot)) {
+          video.defaultPlaybackRate = video.playbackRate = .5
+          video.onloadedmetadata = () => {
+            if (video !== preview) return
+            video.playbackRate = .5
+            try { video.currentTime = Math.max(0, spot - .6) } catch {}
+          }
+          video.ontimeupdate = () => {
+            if (video !== preview || video.currentTime < spot + .74) return
+            video.pause()
+            video.ontimeupdate = null
+          }
         }
         video.src = url = URL.createObjectURL(blob)
         panel.append(video)
@@ -364,7 +424,11 @@ export function setupRecordings() {
     const head = element('div', null, 'libraryHead')
     const source = round.settings?.source?.input ?? round.clips[0]?.source
     const label = source === 'pixel' ? 'Pixel' : source === 'mac' ? 'Device' : 'Camera'
-    head.append(element('strong', label + (round.settings?.format === 'tutorial' ? ' · Tutorial' : '') + ' · ' + new Date(round.startedAt).toLocaleString()))
+    const settings = round.settings || {}
+    const session = settings.format === 'career'
+      ? ' · Story ' + settings.session + ' / R' + settings.round + ' · ' + settings.kind
+      : settings.format === 'tutorial' ? ' · Tutorial' : ''
+    head.append(element('strong', label + session + ' · ' + new Date(round.startedAt).toLocaleString()))
     const erase = button('Delete', () => {
       erase.hidden = true
       confirm.hidden = false
@@ -395,7 +459,7 @@ export function setupRecordings() {
     row.append(head, confirm)
     const summary = round.summary
     const description = round.videoOnly ? 'Tracking unavailable' :
-      !round.finishedAt ? 'Partial tracking' : summary?.interrupted ? 'Interrupted round' :
+      !round.finishedAt ? 'Partial tracking' : summary?.interrupted ? round.frameCount === 0 ? 'Setup stopped before tracking' : 'Interrupted round' :
       Number.isFinite(summary?.score) ? summary.score.toLocaleString() + ' pts' : 'Tracking saved'
     const actions = element('div', null, 'libraryActions')
     actions.append(element('small', description))
@@ -410,6 +474,40 @@ export function setupRecordings() {
       }
     }))
     row.append(actions)
+    const perf = summary?.performance
+    if (summary?.thrown != null) {
+      const data = [summary.thrown + ' thrown', summary.landed + ' landed']
+      if (summary.bracedHits) data.push(summary.bracedHits + ' braced')
+      if (perf?.shotTiming?.timed) data.push(perf.shotTiming.timed + ' timed', '~' + Math.round(perf.shotTiming.medianOutMs / 10) * 10 + ' ms extension')
+      if (perf?.trackedFps) data.push(perf.trackedFps + ' tracked fps')
+      if (perf?.medianCaptureToDrawMs != null) data.push('~' + Math.round(perf.medianCaptureToDrawMs) + ' ms to draw')
+      row.append(element('small', data.join(' · ')))
+    }
+    if (!round.videoOnly && (summary?.thrown || !round.finishedAt)) {
+      const pane = element('div', null, 'punchPane')
+      pane.hidden = true
+      let built = false
+      const toggle = button('Review punches', async () => {
+        pane.hidden = !pane.hidden
+        toggle.textContent = pane.hidden ? 'Review punches' : 'Hide punches'
+        if (pane.hidden) { reset(); return }
+        if (built) return
+        const token = revision
+        toggle.disabled = true
+        pane.textContent = 'Reading punches…'
+        try {
+          const [{shotsIn,mountReview}, pages] = await Promise.all([import('./review-round.js'), loadPages(round.id)])
+          if (token !== revision) { pane.hidden = true; toggle.textContent = 'Review punches'; return }
+          mountReview(pane, shotsIn(pages), round, (i,t,player) => videoAction(round,round.clips[i],i,player,true,t), player => {
+            if (panelPlaying === player) { reset(); status.textContent = '' }
+          })
+          built = true
+        } catch { pane.textContent = 'Could not read these punches.' }
+        finally { toggle.disabled = false }
+      })
+      actions.append(toggle)
+      row.append(pane)
+    }
     if (!round.clips.length) row.append(element('small', 'No video saved'))
     round.clips.forEach((clip, i) => {
       const panel = element('div', null, 'libraryActions')
@@ -424,33 +522,112 @@ export function setupRecordings() {
     return row
   }
 
-  async function render(review) {
+  function groups(rounds, current, rows) {
+    const sessions = new Map()
+    for (const r of rounds) {
+      const key = sessionOf(r)
+      if (key && !sessions.has(key)) sessions.set(key, r)
+    }
+    if (!sessions.size) return
+    const filter = element('select')
+    filter.setAttribute('aria-label', 'Show recordings from')
+    const option = (id, label) => {
+      const item = element('option', label)
+      item.value = id
+      filter.append(item)
+    }
+    option('', 'All recordings')
+    for (const [id,r] of sessions) option(id, 'Story '+r.settings.session+'  ·  '+new Date(r.startedAt).toLocaleString())
+    filter.value = current
+    filter.onchange = () => render(false, filter.value)
+    filters.append(filter)
+    if (!current || !rows.length) return
+    const count = rows.length
+    const bytes = videoBytes(rows)
+    backups.append(element('small', count+' recordings  ·  '+size(bytes)+' video'))
+    if (rows.some(r => busy(r.id) || latest?.active && latest.meta.id === r.id)) {
+      backups.append(element('small', 'Finish recording before making a ZIP.'))
+      return
+    }
+    async function zip(video) {
+      reset()
+      const token = revision
+      const check = () => {
+        if (token !== revision || !dialog.open) throw Error('Cancelled')
+      }
+      const progress = (i,n) => { status.textContent = 'Preparing ZIP  ·  '+i+' / '+n }
+      const lock = v => { list.inert = v; filter.disabled = v; tracking.disabled = bundle.disabled = v }
+      const cancel = button('Cancel export', () => { reset(); status.textContent = 'Export cancelled.'; lock(false); cancel.remove() })
+      backups.append(cancel)
+      lock(true)
+      try {
+        const blob = await archiveRows(rows, video, check, progress)
+        check()
+        const stamp = rows.at(-1).startedAt.slice(0,10)
+        download(blob,'Southpaw-'+stamp+'-session-'+rows[0].settings.session+(video?'-camera':'-tracking')+'.zip')
+        status.textContent = 'ZIP prepared  ·  '+size(blob)+'. Check your downloads. Kept the originals here.'
+      } catch (e) {
+        if (token === revision) status.textContent = e instanceof RangeError ? 'Session too large. Try tracking only or download individual rounds.' : 'Could not make this ZIP. Download individual rounds below.'
+      } finally {
+        if (token === revision) { lock(false); cancel.remove() }
+      }
+    }
+    const tracking = button('Tracking ZIP', () => zip(false))
+    const bundle = button('Video + tracking ZIP', () => zip(true))
+    backups.append(tracking)
+    if (bytes) backups.append(bundle)
+  }
+
+  async function render(review, current = '') {
     reset()
     const token = revision
+    list.inert = false
     list.replaceChildren()
+    filters.replaceChildren()
+    backups.replaceChildren()
     status.textContent = 'Checking this browser…'
     try {
       const rounds = await listRounds()
       if (token !== revision) return
       const selected = review && latest?.meta.id
-      const rows = selected ? rounds.filter(item => item.id === selected) : rounds
+      if (current && !rounds.some(r => sessionOf(r) === current)) current = ''
+      const rows = selected ? rounds.filter(item => item.id === selected) :
+        current ? rounds.filter(r => sessionOf(r) === current) : rounds
       if (busy(selected || latest?.meta.id)) {
         status.textContent = 'Finishing the recording…'
-        timer = setTimeout(() => render(review), 400)
+        timer = setTimeout(() => render(review,current), 400)
         return
       }
       if (selected) list.append(button('All recordings', () => render(false)))
+      else groups(rounds,current,rows)
       status.textContent = rows.length ? '' : selected ? 'This round is unavailable.' : 'No recordings in this browser yet.'
-      for (const item of rows) list.append(buildRow(item))
+      let offset = 0
+      const more = button('Older rounds', fill)
+      function fill() {
+        more.remove()
+        const end = Math.min(rows.length, offset + 15)
+        for (; offset < end; offset++) list.append(buildRow(rows[offset]))
+        if (offset < rows.length) list.append(more)
+      }
+      fill()
+      const stored = videoBytes(rounds)
+      space.textContent = rounds.length ? rounds.length + ' rounds · ' + size(stored) + ' video' : ''
+      try {
+        const {usage,quota} = await spaceLeft() || {}
+        if (token === revision && Number.isFinite(usage) && quota > 0) {
+          space.textContent += (space.textContent ? ' · ' : '') + size(usage) + ' of ' + size(quota) + ' used across this site (estimate)'
+        }
+      } catch {}
     } catch {
       if (token === revision) status.textContent = 'Browser storage is unavailable. Check your site settings.'
     }
   }
-  function open(review) {
+  function open(review, current) {
     dialog.showModal()
     dialog.scrollTop = 0
-    void render(review)
+    void render(review, current)
   }
   get('recordings').onclick = () => open(false)
   get('review').onclick = () => open(true)
+  return (id,session) => open(false, id + ':' + session)
 }

@@ -82,15 +82,10 @@ export class MacCamera {
       r.pagehide = () => { if (this.run === r) void this.stop() }
       window.addEventListener('pagehide', r.pagehide)
       video.srcObject = stream
-      const recording = await import('./browser-record.js')
+      const {SessionRecorder} = await import('./browser-record.js?v=46')
       if (this.run !== r) return false
-      r.recorder = new recording.SessionRecorder({
-        roundId, source:'mac', streamId:r.streamId,
-        onStatus:s=>{
-          if (this.run === r && s==='Error') onStatus(r.recorder?.error || 'Could not save camera recording.')
-        }
-      })
-      r.recorder.start(stream)
+      r.Recorder = SessionRecorder
+      this.nextClip(roundId)
       await video.play()
       if (this.run !== r) return false
       onStatus('Camera on. Loading pose tracking…')
@@ -110,6 +105,23 @@ export class MacCamera {
       if (!this.run) onStatus(message)
       throw new Error(message, {cause:error})
     }
+  }
+
+  // The camera, frame source and pose worker live across consecutive
+  // workout intervals. Only the file and its matching round ID change.
+  nextClip(roundId) {
+    const r = this.run
+    if (!r?.Recorder || !r.stream || r.recorder?.roundId === roundId) return false
+    const prior = r.recorder
+    if (prior) void prior.stop().catch(() => r.onStatus('Video save failed.'))
+    const clip = r.recorder = new r.Recorder({
+      roundId, source:'mac', streamId:r.streamId,
+      onStatus:(s,error)=>{
+        if (this.run === r && s==='Error') r.onStatus(error || 'Could not save camera recording.')
+      }
+    })
+    clip.start(r.stream)
+    return true
   }
 
   // Keep the camera and its recorder alive across worker delegate changes

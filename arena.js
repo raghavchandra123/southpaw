@@ -1,3 +1,7 @@
+import {room,audience,floors} from './venues.js'
+import {trainingMap,paintEquipment} from './equipment.js'
+import {glovePosition} from './gloves.js'
+import {opponent,palettes} from './fighters.js'
 import {arenaTargets} from './aim.js'
 // Original vector artwork for Southpaw. Logical viewport height is 900 units.
 // The arena is rendered once per view size. Only the articulated fighters,
@@ -29,11 +33,12 @@ function painter(c){
  return {c,start,end,rect,line,path,stroke,shape,oval,grad,glow,hatch}
 }
 
-function warehouse(ctx,w){
+function backdrop(ctx,w,place){
  const {c,start,end,rect,path,stroke,shape,oval,grad,glow}=painter(ctx)
  let seed=3004
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
  const h=w/2
+ if(!room(painter(ctx),place,h,rand)){
  rect(-h,-120,w,1140,grad(0,20,0,810,'#090f19','#233849','#885047','#111120'))
  for(let j=-Math.ceil(h/231);j<=Math.ceil(h/231);j++){
   start(j*231,106+Math.abs(j)*18)
@@ -67,32 +72,36 @@ function warehouse(ctx,w){
  }
  glow(-425,255,465,'#ffb74778')
  rect(-h,266,w,530,grad(0,275,0,670,'#361e2600','#8e45315e','#050f1ff5'))
+ }
  // Tiered, backlit silhouettes.
- for(let r=0;r<4;r++){
-  const col=['#392736','#292134','#172034','#0d1423'][r]
+ const palette=audience[place]||audience.hall
+ if(place!=='gym')for(let r=0;r<4;r++){
+  const col=palette[r]
   for(let x=-h;x<h;x+=24+rand()*26){
    const y=450+r*56+rand()*47-absRow(x)
    start(x,y,1+r*.13)
    oval(0,30,21,25,col);oval(0,0,10,12,col)
    rect(-5,1,10,16,col)
-   if(rand()>.45)shape([-8,-4,-5,-12,5,-11,-4,-8],x<90?'#ffcd79':'#cc875c')
+   if(rand()>.45)shape([-8,-4,-5,-12,5,-11,-4,-8],x<90?palette[4]:palette[5])
    if(rand()>.8){start(11,20,1,1,rand()-.5);rect(-2,-41,9,48,col);oval(3,-44,6,7,col);end()}
    if(rand()>.79)rect(-10,12,8,2,'#9c503f')
    end()
   }
  }
  function absRow(x){return min(Math.abs(x)*.058,52)}
- rect(-h,686,w,360,grad(0,687,0,940,'#61413b','#213042','#101522'))
+ rect(-h,686,w,360,grad(0,687,0,940,...(floors[place]||floors.hall)))
  for(let s of [-1,1]){
   start(0,0,s,1)
   const post=min(w*.385,655)
   // Banks of ring lamps, mounted on rods.
+  if(place==='hall'){
   start(post*.73,175,1,1,.13)
   rect(-4,-200,9,200,ink)
   rect(-103,-25,206,52,'#181a22')
   for(let i=-3;i<=3;i++){oval(i*28,0,11,13,'#ffce6a');oval(i*28,-2,9,10,'#fffde0');glow(i*28,0,49,'#ffb83d60')}
   glow(0,0,175,'#ffae412e')
   end()
+  }
   for(let i=0;i<4;i++){
    const y=512+i*83,col=[s<0?'#ec5938':'#d65538','#ead9bf','#36536b','#231f30'][i]
    shape([0,y,post,y-14,post,y+3,0,y+19],ink)
@@ -117,11 +126,12 @@ function warehouse(ctx,w){
 
 // Torso is under the shoulder line. The hips counter-rotate slightly as the arms load.
 function torso(p,twist){
+ const [tan,fire,edge,deep,shade]=p.boxer.skin
  const {start,end,path,stroke,hatch,shape}=p
  start(0,0)
  p.c.transform(1,0,twist*.07,1,0,0)
  path('M-57 -130L-66 -76L-173 -30Q-218 -1 -197 74L-152 213L-123 270L-137 393H139L125 267L162 183L200 35Q212 -12 132 -44L71 -71L53 -143Z',deep,ink,8)
- path('M-138 -28L-72 -63L-36 -28L34 1L154 -28L154 124L95 222L106 322L22 325L12 181L-13 274L-75 303L-123 206L-161 128Z','#8f3928')
+ path('M-138 -28L-72 -63L-36 -28L34 1L154 -28L154 124L95 222L106 322L22 325L12 181L-13 274L-75 303L-123 206L-161 128Z',deep)
  path('M-74 -65L-57 -126L59 -142L65 -66L32 -23L12 2L-33 -22Z',shade)
  path('M-118 -35L-71 -81L-46 -40L9 6L-46 -13Z',tan)
  path('M-126 -34L-66 -80L-77 -113L-53 -70L-66 -64L-42 -44Z',fire)
@@ -131,12 +141,12 @@ function torso(p,twist){
  path('M-148 61L-64 82L-19 76L-4 59L-13 89L-54 103L-124 85Z',deep)
  path('M7 21L53 -6L131 -22L167 2L155 45L91 81L40 74L8 63Z',tan)
  path('M5 61Q80 95 142 37L120 77L62 103L15 85Z',deep)
- path('M67 1L108 -17L143 -17L109 -3L128 -1L70 11Z','#ce592e')
+ path('M67 1L108 -17L143 -17L109 -3L128 -1L70 11Z',fire)
  path('M-150 39L-91 105L-126 93L-67 138L-101 130L-67 188L-122 139Z',shade)
  path('M125 57L84 130L118 112L71 163L104 144L65 216L146 143Z',shade)
  for(let i=0;i<3;i++){
   start(0,105+i*60,1-i*.075,1)
-  path('M-51 5L-8 -5L-7 40L-39 50L-59 38Z M3 1L34 -6L56 5L53 35L14 45L4 34Z',i?'#ad482b':'#be532e')
+  path('M-51 5L-8 -5L-7 40L-39 50L-59 38Z M3 1L34 -6L56 5L53 35L14 45L4 34Z',tan)
   path('M-53 32L-40 45L-4 34L-19 50L-43 52Z M6 33L28 35L52 22L44 43L12 46Z',deep)
   stroke('M-50 50L-42 52L-24 49M25 42L44 36',2,shade)
   end()
@@ -144,7 +154,7 @@ function torso(p,twist){
  stroke('M-130 -38L-62 -28L-32 -9M14 -9L62 -25L108 -27M-130 83L-42 97L-17 86M-6 80L4 66L15 82L65 95L112 77M-5 127L-1 104M-107 161L-82 221M96 185L77 238',4)
  hatch(-60,90,6,26,8);hatch(31,92,5,35,5);hatch(22,39,5,15,5,6,deep)
  // Warm secondary light and hatch marks on the shaded planes.
- path('M-121 -11L-96 -12L-104 -6L-61 2L-111 8ZM-38 107L-11 102L-18 108L-43 115ZM-37 168L-20 164L-36 176ZM11 103L27 101L14 108Z','#e7793b')
+ path('M-121 -11L-96 -12L-104 -6L-61 2L-111 8ZM-38 107L-11 102L-18 108L-43 115ZM-37 168L-20 164L-36 176ZM11 103L27 101L14 108Z',fire)
  stroke('M-99 3L-82 0L-85 4L-73 1M-66 5L-61 4M-14 111L-22 113M-79 -27L-55 -20',2.2,edge)
  for(let row=0;row<8;row++){
   for(let col=0;col<9-row;col++)p.oval(88+col*5-row*2,110+row*7,1.45-row*.1,1.45-row*.1,'#130f2166')
@@ -152,13 +162,37 @@ function torso(p,twist){
  hatch(48,62,6,22,7,4,deep)
  hatch(-117,72,5,27,9,5,deep)
  path('M-71 39L-68 49L-72 55L-74 49ZM28 99L30 107L27 109ZM76 -17L72 -8L76 -10Z',edge)
+ // The amateur singlet is a layer on the same animated torso.
+ const [cloth,seam,shadow,glint,trim]=p.boxer.kit
+ if(p.vest){
+  path('M-128 -45L-73 -69Q-57 38 12 27Q64 34 81 -66L129 -40Q94 45 161 124L117 242L133 301L-140 305L-122 247L-159 118Q-93 49 -128 -45Z',shadow,ink,6)
+  path('M-118 -43L-91 -59Q-38 108 90 -19L65 36L18 72L119 43L64 123L56 107L-83 160L-37 124L-108 149L-76 46Z',cloth)
+  path('M-94 183L38 115L-52 188L7 182L-79 210L40 214L-15 240L-113 254L-71 230L-115 218Z',cloth)
+  path('M95 72L160 123L117 235L83 279L104 194L48 218L99 141L26 185Z',seam)
+  stroke('M-125 -44Q-91 49 -159 118M126 -39Q94 48 154 120M-72 -64Q-56 40 13 26Q64 33 81 -62',8,trim)
+  stroke('M-111 -47L-90 -52L-78 -26M-133 132L-107 193M-82 164L-20 132',4,glint)
+  path('M24 65L52 49L88 60L85 94L55 119L31 106Z',ink,trim,3)
+  path('M31 71L48 74L54 89L73 61L70 83L54 106Z',trim)
+ }
+ const suit=p.boxer.shape[3]
+ const shorts=suit===0?['#e8c08a',bone,'#c88d5b']:suit===1?[seam,shadow,ink]:
+              suit===2?[cloth,glint,shadow]:['#162339','#304258','#0b1522']
  // Satin trunks and waist tape.
- path('M-137 301L-208 690L-30 698L2 514L42 698L211 690L134 294Z','#e8c08a',ink,7)
- path('M-133 317L-165 610L-76 379L-96 449L-30 402L4 460L33 373L69 416L64 379L165 608L122 323Z',bone)
- path('M-123 356L-150 578L-118 505L-89 379L-129 472ZM10 515L79 420L62 483L100 600ZM143 352L173 536L143 477L108 362Z','#c88d5b')
+ path('M-137 301L-208 690L-30 698L2 514L42 698L211 690L134 294Z',shorts[0],ink,7)
+ path('M-133 317L-165 610L-76 379L-96 449L-30 402L4 460L33 373L69 416L64 379L165 608L122 323Z',shorts[1])
+ path('M-123 356L-150 578L-118 505L-89 379L-129 472ZM10 515L79 420L62 483L100 600ZM143 352L173 536L143 477L108 362Z',shorts[2])
  path('M-10 370L2 513L10 374L3 417Z','#926056')
+ if(suit===3){
+  for(const s of [-1,1]){
+   start(0,0,s,1)
+   path('M78 343L97 325L173 556L145 508L99 413Z',glint)
+   stroke('M116 343L157 456',5,trim);end()
+  }
+ }else if(suit===2){
+  path('M-143 349L-162 448L-110 407L-109 421L-130 358ZM107 354L169 464L150 368Z',seam)
+ }
  path('M-142 268Q-4 300 142 266L143 340Q10 374 -145 337Z','#f3d6a4',ink,8)
- path('M-138 279Q-2 310 138 276L138 288Q12 323 -137 290ZM-138 315Q5 351 136 313L136 324Q14 365 -138 328Z','#008382')
+ path('M-138 279Q-2 310 138 276L138 288Q12 323 -137 290ZM-138 315Q5 351 136 313L136 324Q14 365 -138 328Z',p.boxer.kit[0])
  path('M-40 286L40 287L43 353L-43 353Z',ink)
  path('M-24 338L-13 300H-2L-13 338ZM-8 338L3 300H14L3 338ZM7 338L18 300H29L18 338Z',bone)
  end()
@@ -166,6 +200,7 @@ function torso(p,twist){
 
 // High-contrast features and asymmetric rim light keep the face legible on a projector.
 function face(p,t,flinch,low){
+ const [tan,fire,edge,deep,shade]=p.boxer.skin
  const {path,stroke,start,end,oval,hatch,shape}=p
  for(let s of [-1,1]){
   start(68*s,3,s,1)
@@ -178,10 +213,13 @@ function face(p,t,flinch,low){
  path('M-67 -52L-42 -81L42 -74L53 -35L67 -29L52 -3L41 5L50 21L37 48L46 61L27 84L9 91L-31 88L-55 64L-64 21Z',tan)
  path('M-69 -55L-44 -77L11 -70L-43 -53L-46 -32L-57 -28L-56 -17L-67 -12ZM-63 12L-46 19L-36 28L-51 40L-48 58L-62 38Z',fire)
  path('M-69 -46L-60 -61L-63 -25L-67 5L-70 -4ZM-69 12L-62 20L-56 50L-37 81L-58 65L-70 36Z',edge)
- path('M8 -63L34 -62L56 -36L36 -32L33 -23L10 -4L-8 -27L-39 -33L-33 -51Z','#d96634')
+ path('M8 -63L34 -62L56 -36L36 -32L33 -23L10 -4L-8 -27L-39 -33L-33 -51Z',fire)
  path('M4 -29L12 -15L34 -33L18 2L29 31L37 32L49 52L23 39L-6 39L10 26L1 -3Z',deep)
  path('M-56 -9L-26 -6L0 -1L-5 7L-25 19L-50 14ZM14 -4L45 -18L64 -14L51 5L42 14L14 14Z',shade)
- path('M-55 18L-27 25L-20 19L-32 40L-36 30ZM17 22L42 15L60 6L54 22L34 26Z','#df733a')
+ path('M-55 18L-27 25L-20 19L-32 40L-36 30ZM17 22L42 15L60 6L54 22L34 26Z',fire)
+ // Silhouette, hairline and warm rim light are drawn in head space.
+ const cut=p.boxer.hair
+ if(cut==='crop'){
  // Close-cut black hair, hard part and sunlit curl tips.
  path('M-74 4L-81 -49L-78 -65L-81 -71L-74 -74L-72 -87L-62 -92L-56 -104L-36 -104L-25 -113L-17 -111L-7 -118L11 -112L27 -116L32 -109L56 -102L67 -91L79 -84L76 -76L82 -60L74 12L64 -1L59 -44L42 -61L13 -58L-15 -62L-45 -59L-61 -41L-69 -1Z',ink,ink,3)
  path('M-74 -63L-69 -85L-54 -90L-52 -97L-34 -97L-24 -105L-18 -101L-8 -110L0 -105L27 -108L39 -98L48 -99L62 -86L61 -74L34 -87L28 -81L12 -89L9 -84L-12 -91L-23 -87L-42 -87L-65 -70Z','#2d2837')
@@ -189,26 +227,79 @@ function face(p,t,flinch,low){
  path('M-73 -62Q-58 -83 -23 -85Q-57 -77 -74 -50Z',edge)
  path('M49 -101L64 -92L76 -81L74 -74L80 -60L75 -15L71 -51L62 -86Z','#497e87')
  for(let i=0;i<8;i++){start(-48+i*13,-75+sin(i*2)*5);path('M-1 -3L5 -5L9 1L3 -1L0 0Z','#413340');end()}
+ }else if(cut==='shave'){
+  path('M-73 -6L-74 -51Q-57 -96 -11 -94Q43 -98 66 -69L74 -52L71 -15L43 -47L16 -55L-31 -52L-60 -28Z',tan,ink,4)
+  path('M-71 -21Q-54 -84 -11 -87Q-44 -85 -57 -59L-62 -18Z',fire)
+  stroke('M-69 -50Q-46 -98 5 -90',4,edge)
+  hatch(-55,-58,5,11,5,5,deep)
+ }else{
+  const ginger=cut==='ginger',full=cut==='curl',crest=cut==='crest'
+  const base=ginger?'#753729':ink,shine=ginger?'#f89037':crest?'#e8c687':'#4a4250'
+  if(cut==='bun'){
+   oval(35,-108,49,38,ink,-.25);oval(38,-113,41,30,'#272432')
+   stroke('M-4 -115Q17 -139 49 -138M6 -114Q24 -136 63 -135',3,fire)
+   stroke('M9 -99L43 -95',7,p.boxer.kit[3])
+  }
+  path('M-70 11L-79 -53Q-70 -102 -13 -102Q61 -106 75 -69L73 13L63 -33L45 -51L-42 -52L-62 -32Z',base,ink,6)
+  if(crest){
+   path('M-44 -47L-57 -104L-41 -115L-28 -112L-17 -127L-4 -119L19 -130L31 -118L43 -117L49 -104L31 -65Z','#a87843',ink,5)
+   path('M-45 -61L-49 -100L-39 -107L-32 -89L-20 -118L-17 -79L10 -116L2 -75L34 -109L25 -81Z',shine)
+   stroke('M-73 -35L-55 -49M-72 -26L-57 -39',3,edge)
+  }else if(cut==='braid'){
+   for(let i=-4;i<=4;i++){
+    start(i*15,-66,1,1,-i*.09)
+    oval(0,-9,9,32,ink)
+    for(let j=0;j<5;j++)shape([-7,-32+j*9,0,-29+j*9,6,-33+j*9,1,-24+j*9],i===-4?edge:shine)
+    end()
+   }
+  }else if(full||ginger){
+   for(let j=0;j<22;j++){
+    const cx=68*sin(j*4.3),cy=-48-(full?66:47)*Math.sqrt(1-(cx/70)**2)+8*sin(j*2.5)
+    const r=full?21+6*cos(j):12
+    oval(cx,cy,r,r*1.07,base)
+    oval(cx-3,cy-5,r*.7,r*.66,shine)
+    oval(cx,cy-1,r*.78,r*.75,base)
+   }
+  }else{
+   stroke('M-72 -55Q-46 -105 15 -96M-64 -61Q-39 -89 -6 -86',4,shine)
+   if(cut==='fade')stroke('M-74 -30L-50 -53L39 -54L61 -44',2,fire)
+  }
+ }
+ const brow=p.boxer.shape[2]
  const close=flinch>.38||t%4150>4060
  for(let s of [-1,1]){
-  start(s*30,1,s,1)
+  start(s*(brow===2?34:brow===1?28:30),brow===1?-4:1,s,brow===3?.83:1,[0,.115,-.09,.06][brow]*s)
   if(!close){
    path('M-16 4L14 -5L23 -6L11 6L-10 8Z',bone,ink,2)
    oval(-2,1,6.8,6.8,ink)
    oval(-3,0,1.6,1.6,'#fff')
    path('M-24 2L-4 -7L17 -11L22 -5L-7 1L-15 6Z',ink)
   }else stroke('M-18 5L7 0L20 2M1 3L14 8',4)
-  path('M-29 -4L-21 -14L17 -27L33 -19L11 -16L-6 -7L-20 -5L-15 -11Z',ink)
+  if(brow===1)stroke('M-19 -10L13 -20L29 -16',6,ink)
+  else if(brow===3)path('M-22 -6L-18 -14L-10 -16L-9 -6ZM-6 -17L24 -24L31 -20L-6 -8Z',ink)
+  else path('M-29 -4L-21 -14L17 -27L33 -19L11 -16L-6 -7L-20 -5L-15 -11Z',ink)
   stroke('M-14 12L-1 15L12 10M16 7L27 3',2,shade)
   hatch(8,19,4,13,5,4,deep)
   end()
  }
- path('M-2 -9L-6 18L-20 29L-10 36L7 31L4 21L3 -4Z','#de6734')
+ if(brow===3)stroke('M-48 -33L-42 1M-39 13L-33 33',2.6,edge)
+ if(brow===2)hatch(23,-40,5,18,6,4,deep)
+ start(0,0,brow===2?1.28:brow===1?.86:1,brow===1?1.10:1)
+ path('M-2 -9L-6 18L-20 29L-10 36L7 31L4 21L3 -4Z',fire)
  path('M-5 8L-13 26L-8 27L-4 22Z',edge)
  path('M-21 33L-17 28L-14 32L-4 31L0 35L8 30L16 29L13 36L-4 41L-14 36Z',ink)
+ end()
  stroke('M-25 32L-28 40L-39 50M18 35L28 44L30 53M-29 -40L-11 -34L-7 -26M4 -22L10 -35L22 -40',2,deep)
  // Trimmed beard and gum shield.
- path('M-67 21L-55 43L-48 44L-31 59L-24 49L-11 44L-3 46L8 44L27 52L32 62L47 46L53 47L66 22L63 53L43 79L18 100L-24 98L-51 78L-63 52Z',shade)
+ if(p.boxer.beard===1)path('M-67 21L-55 43L-48 44L-31 59L-24 49L-11 44L-3 46L8 44L27 52L32 62L47 46L53 47L66 22L63 53L43 79L18 100L-24 98L-51 78L-63 52Z',shade)
+ if(p.boxer.beard===2){
+  path('M-69 4L-58 37L-27 51L-12 39L12 40L30 51L54 40L68 12L66 57L46 94L12 112L-25 110L-59 85Z',ink)
+  hatch(-51,62,7,19,10,4,shade)
+  hatch(26,75,6,14,8,4,'#3f3340')
+ }else if(p.boxer.beard===3){
+  path('M-31 54L-17 39L15 39L35 55L10 49L-16 49Z',p.boxer.hair==='ginger'?'#75261c':ink)
+  hatch(-47,64,7,7,6,3,deep)
+ }
  path('M-31 59L-14 51L7 49L27 56L22 69L-3 73L-21 69Z',ink)
  path('M-24 58L-15 54L6 53L21 57L-1 57L-17 60Z',bone)
  if(flinch>.25||low)path('M-15 64L12 63L17 65L-10 68Z','#9c4542')
@@ -222,13 +313,12 @@ function face(p,t,flinch,low){
  if(low)path('M43 23L41 41L45 47L47 41ZM-30 -59L-31 -49L-28 -48Z',bone)
 }
 
-const jade=['#117d74','#103749','#155363','#29c0a1','#89f5c8']
 const vermilion=['#c73522','#491426','#8a1c24','#ff5929','#ffb146']
 // Both gloves use the same construction, with the thumb on the inside.
 // The player sees the back of the glove. Rook shows more knuckle on impact.
 function glove(p,x,y,side,scale,angle,pov=false,forward=0){
  const {start,end,path,stroke,hatch,oval}=p
- const [main,dark,mid,hi,light]=pov?vermilion:jade
+ const [main,dark,mid,hi,light]=pov?(palettes[p.ownKit]||vermilion):p.boxer.kit
  start(x,y,scale*side,scale,angle)
  path('M-55 28L-52 112L-34 126L29 126L61 110L55 25Z',dark,ink,7)
  path('M-50 42L-38 118L20 119L42 107L33 56Z',main)
@@ -243,6 +333,16 @@ function glove(p,x,y,side,scale,angle,pov=false,forward=0){
  path('M-35 59Q-74 47 -85 12Q-97 -22 -73 -27L-42 -22Z',mid,ink,7)
  path('M-80 13L-81 -19L-63 -20L-55 35Z',main)
  path('M-86 2Q-93 -26 -72 -23L-62 -17L-78 -13Z',light)
+ if(!pov&&p.boxer.id==='bird'){
+  start(-71,2,.95)
+  for(let k=0;k<5;k++){
+   start(0,0,1,1,k*PI*2/5)
+   path('M0 0Q-9 -6 -5 -12Q0 -17 5 -12Q8 -6 0 0Z','#6ad7ff','#144d91',1.4)
+   end()
+  }
+  path('M-4 -2L0 -5L4 -2L3 3L0 4L-3 3Z','#ffeac4','#204078',1)
+  end()
+ }
  path('M-59 -60Q-41 -84 -5 -83Q35 -84 54 -67Q74 -51 72 -15L68 10L70 23L63 42L62 52Q23 74 -39 56L-55 43L-62 23L-66 -4Z',dark,ink,7)
  path('M-57 -55Q-35 -83 3 -79Q65 -82 68 -27L64 4L55 14L60 23L50 37Q21 57 -36 43L-54 27L-59 4Z',main)
  path('M-36 -65Q34 -99 59 -48L64 -18L51 5L37 9L30 24L12 30L17 15L1 18L-24 3L-40 -6L-48 -37Z',hi)
@@ -258,12 +358,30 @@ function glove(p,x,y,side,scale,angle,pov=false,forward=0){
  if(pov){
   stroke('M-24 5L-10 11L-17 10L-9 16M27 -31L37 -37M32 -29L37 -32',1.5,light)
   path('M60 -12L55 15L67 -3L64 12L54 28L43 32L51 22L37 25Z',mid)
+  // Sewn crests on the earned pairs. Never used for collision.
+  if(p.ownKit==='switch'){
+   path('M-33 -21L-3 -31L-5 -21L28 -32L39 -24L-13 -6L-10 -18L-31 -11Z',bone,ink,2)
+   stroke('M-25 -6L-13 -1L28 -15',2,ink)
+  }else if(p.ownKit==='arctic'){
+   path('M-37 1L-18 -30L-7 -19L7 -41L33 0L9 -10L-6 4L-18 -8Z',light,dark,3)
+   path('M-6 -7L7 -33L11 -20Z',mid)
+  }else if(p.ownKit==='cardinal'){
+   path('M-29 -24L-14 -32L5 -16L21 -33L37 -26L5 7Z',bone,dark,3)
+   path('M-22 -39L6 -45L14 -38L4 -28Z',dark)
+  }else if(p.ownKit==='crown'){
+   path('M-31 -35L-11 -20L2 -42L15 -21L35 -37L23 -4L-19 0Z',light,ink,3)
+   stroke('M-17 7L21 3',4,light)
+  }else if(p.ownKit==='pearl'){
+   path('M-34 -14L-10 -22L1 -48L11 -23L37 -12L9 -6L1 17L-8 -7Z','#512e62',ink,2)
+   path('M-16 -14L-2 -20L1 -31L4 -18L19 -13L5 -10L1 2L-2 -10Z','#ffd377')
+  }
  }
  end();end()
 }
 
 // Bones have explicit endpoints. Each foreshortens independently.
 function limb(p,x,y,X,Y,a,b,side,fore){
+ const [tan,fire,edge,deep,shade]=p.boxer.skin
  const {start,end,path,shape,hatch,stroke}=p
  const len=max(1,hypot(X-x,Y-y))
  start(x,y,side,1,atan2(y-Y,x-X)+PI/2)
@@ -299,6 +417,7 @@ function limb(p,x,y,X,Y,a,b,side,fore){
 // Each shoulder, elbow and wrist has a distinct path. A coiled hook leaves
 // the side of the body, while a straight retracts beside the chin.
 function boxingArm(p,side,F){
+ const [tan,fire,edge,deep,shade]=p.boxer.skin
  const {start,end,oval,shape}=p
  const {t,arc,flinch,blow,down,twist,delivery,stagger}=F
  const firing=side===delivery
@@ -306,6 +425,9 @@ function boxingArm(p,side,F){
  // Show the change of level during the windup. The glove, forearm,
  // and contact geometry all follow the same path down to the midsection.
  const low=F.low*(wind+attack)
+ const rising=F.rising*(wind+attack)
+ // Coil beneath the chin, then travel up and in through the centre.
+ const coil=F.rising*wind,upper=F.rising*attack
  const other=firing?0:F.blast, shield=side===F.hand?F.covered:0
  const drops=(side>0?F.dropR:F.dropL)*(1-wind)*(1-attack)*(1-shield)
  const retreat=flinch*(side===blow?.85:.42)+down+stagger*.27
@@ -313,12 +435,12 @@ function boxingArm(p,side,F){
  const tuck=F.fold*(side===-blow?1:.52)
  const rock=sin(t*.0044+side)+.25*sin(t*.011-side)
  const shoulder=170+twist*side*12-attack*44
- const sx=side*shoulder,sy=-5+side*twist*16-attack*48+low*36
- const ex=side*(181+side*9+drops*47+wind*(45+72*arc)+attack*(5+arc*119)+retreat*36-tuck*36)
- const ey=182+rock*7+drops*27-wind*(45+82*arc)-attack*(190+arc*90)+retreat*13-shield*24-tuck*21+low*68
- const x=side*(126+drops*72+rock*6+wind*(35+134*arc)-other*27-attack*(82+arc*65)+retreat*84-shield*37-tuck*(18+drops*24))
- const y=-81+side*12+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69-other*12+retreat*191-shield*34+tuck*(42-drops*68)
- const a=-.22*side+twist*.11+rock*.055+side*(drops*.22+wind*.61-attack*(.16+arc*.94)+retreat*.62-shield*.06)
+ const sx=side*shoulder,sy=-5+side*twist*16-attack*48+low*36+coil*52-upper*12
+ const ex=side*(181+side*9+drops*47+wind*(45+72*arc)+attack*(5+arc*119)-coil*77-upper*38+retreat*36-tuck*36)
+ const ey=182+rock*7+drops*27-wind*(45+82*arc)-attack*(190+arc*90)+retreat*13-shield*24-tuck*21+low*68+coil*84+upper*89
+ const x=side*(126+drops*72+rock*6+wind*(35+134*arc)-other*27-attack*(82+arc*65)-coil*89-upper*32+retreat*84-shield*37-tuck*(18+drops*24))
+ const y=-81+side*12+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69+coil*224+upper*(91-125*attack)-other*12+retreat*191-shield*34+tuck*(42-drops*68)
+ const a=-.22*side+twist*.11+rock*.055+side*(drops*.22+wind*.61-attack*(.16+arc*.94)-rising*1.04+retreat*.62-shield*.06)
  const size=1.1+side*.04+attack*1.35-wind*.06-drops*.1+shield*.04
  limb(p,sx,sy,ex,ey,67,48,side,false)
  oval(ex,ey,51,53,ink)
@@ -340,7 +462,7 @@ function boxingArm(p,side,F){
  if(wind>.015){
   start(x,y)
   p.c.globalAlpha=wind
-  p.glow(0,-4,172,F.low?'#42e2f3dc':arc>.5?'#ff5437d0':'#ffb547dc')
+  p.glow(0,-4,172,F.rising?'#d670ffed':F.low?'#42e2f3dc':arc>.5?'#ff5437d0':'#ffb547dc')
   end()
  }
  F.targets.arm(p.c,{side,sx,sy,ex,ey,cuffX,cuffY,x,y,size,a,attack})
@@ -349,7 +471,7 @@ function boxingArm(p,side,F){
   // Rim light follows the glove instead of a floating marker.
   start(x,y,size*side,size,a)
   p.c.globalAlpha=wind*(1-attack)
-  p.stroke('M-68 -42Q-65 -88 1 -88Q69 -90 74 -38L73 1',11,F.low?'#66f0ff':arc>.5?'#ff5736':'#ffad3b')
+  p.stroke('M-68 -42Q-65 -88 1 -88Q69 -90 74 -38L73 1',11,F.rising?'#ec8bff':F.low?'#66f0ff':arc>.5?'#ff5736':'#ffad3b')
   p.stroke('M-65 -55Q-47 -96 24 -85M39 -82Q70 -73 73 -42',4,bone)
   p.glow(1,-62,111,'#ffcf5e70')
   end()
@@ -365,17 +487,19 @@ function fighter(p,s,F){
  const recoil=flinch*blow
  const shift=17*(F.dropR-F.dropL)+57*recoil+delivery*(36*prep-24*blast)+14*stagger*blow+9*fold*blow
  const zoom=1+.012*sin(t*.006)+blast*.094-flinch*.084-stagger*.035+(pressure-.52)*.22-.04*fold
- const height=zoom*(1-.06*fold)
- const headX=-6+sin(t*.0036)*8+24*recoil+14*(F.dropR-F.dropL)+delivery*(26*prep-27*blast)
- const headY=-129+sin(t*.009)*3-flinch*29+blast*4+stagger*21+18*fold
- const cx=sway+shift,cy=445+bob+flinch*9+down*624+prep*11+F.low*(prep+blast)*52+(1-zoom)*105+17*fold
+ const [build,jaw,,,dip]=p.boxer.shape
+ const breadth=zoom*build
+ const height=zoom*(1-.06*fold)*(1-.002*dip)
+ const headX=-6+F.roll+sin(t*.0036)*8+24*recoil+14*(F.dropR-F.dropL)+delivery*(26*prep-27*blast)
+ const headY=-129+dip+sin(t*.009)*3-flinch*29+blast*4+stagger*21+18*fold
+ const cx=sway+shift+F.footwork,cy=445+p.boxer.height+bob+flinch*9+down*624+prep*11+F.low*(prep+blast)*52+F.rising*(prep*49-blast*22)+(1-zoom)*105+17*fold
  const turn=.025*sin(t*.004)+twist*.03+recoil*.1+down*.57+stagger*.091*blow+.024*fold*blow
- F.targetX=cx+zoom*headX*cos(turn)-height*headY*sin(turn)
- F.targetY=cy+height*headY*cos(turn)+zoom*headX*sin(turn)
- start(cx,cy,zoom,height,turn)
+ F.targetX=cx+breadth*headX*cos(turn)-height*headY*sin(turn)
+ F.targetY=cy+height*headY*cos(turn)+breadth*headX*sin(turn)
+ start(cx,cy,breadth,height,turn)
  F.targets.torso(p.c,twist)
  torso(p,twist)
- start(headX,headY,1.12,1.12,-.057+twist*.08+recoil*.29+sin(t*.0041)*.043)
+ start(headX,headY,1.12*jaw/Math.sqrt(build),1.12*(1.36-.36*jaw),-.057+twist*.08+recoil*.29+sin(t*.0041)*.043)
  F.targets.head(p.c)
  face(p,t,flinch+.52*fold,s.hp<.34)
  end()
@@ -430,17 +554,24 @@ const punchMotion=age=>age>=0&&age<290?
 
 function povArm(p,F,side,w){
  const {start,end,shape}=p
- const {t,duck,hurt,block,down}=F
+ const {t,duck,hurt,down}=F
  const r=side<0?F.leftUp:F.rightUp
  const {age,style,strike}=side<0?F.left:F.right
  const hook=/hook/i.test(style),upper=/upper/i.test(style)
  const dx=min(566,w*.325)+sin(t*.004+side)*12+hurt*49+down*35
  const inGuard=r*(1-hurt*.45)
- const homeX=side*(dx-(dx-min(369,w*.262))*inGuard)
- const homeY=905-inGuard*221+sin(t*.005+side)*13+hurt*75+duck*39
+ const hand=F.gloves?.[side<0?0:1]
+ // Give tracked hands a small recoil on contact. The full keyboard
+ // block would pull a tucked body guard and the spare glove up to the face.
+ const tracking=hand?.weight||0
+ const block=F.block*(1-.92*tracking)
+ const live=hand&&tracking?glovePosition(hand,side,w):null
+ const blend=(rest,tracked)=>tracking?rest+tracking*(tracked-rest):rest
+ const homeX=blend(side*(dx-(dx-min(369,w*.262))*inGuard),live?.x)
+ const homeY=blend(905-inGuard*221+sin(t*.005+side)*13+hurt*75+duck*39,live?.y)
  const arc=4*strike*(1-strike)
- const scale=(1.29+min(.55,w*.00031))*(1-strike*.37)+block*.18*(1-strike)
- const rot=side*(-.32-.013*sin(t*.007)+strike*(upper?.32:hook?-.95:-.1)+block*.2*(1-strike))
+ const scale=(1.29+min(.55,w*.00031))*(1-strike*.37)*(1+(blend(1,live?.scale)-1)*(1-strike))+block*.18*(1-strike)
+ const rot=blend(side*(-.32-.013*sin(t*.007)),live?.rot)*(1-strike)+side*strike*(-.32-.013*sin(t*.007))+side*(strike*(upper?.32:hook?-.95:-.1)+block*.2*(1-strike))
  const aim=(side<0?F.left:F.right).aim
  const targetX=aim?aim.x-10*sin(rot)*scale:F.targetX+side*(hook?82:upper?24:62)
  const targetY=aim?aim.y+10*cos(rot)*scale:F.targetY+(upper?72:hook?28:15)
@@ -448,11 +579,11 @@ function povArm(p,F,side,w){
  const readyY=homeY+(407-homeY)*block
  const x=readyX+(targetX-readyX)*strike+side*arc*(hook?115:upper?-131:-26)
  const y=readyY+(targetY-readyY)*strike+arc*(hook?-201:upper?88:-14)
- if(strike>.006||block>.05){
+ if(strike>.006||block>.05||tracking>0){
   // Anchor the forearm to the cuff rather than the screen corner. The
   // elbow swings horizontally through a hook and stays tight on an uppercut.
   const wx=x-sin(rot)*68*scale,wy=y+cos(rot)*68*scale
-  const ex=side*(dx+109+strike*(hook?14:upper?-dx*.67:0))
+  const ex=blend(side*(dx+109),live?.elbow)*(1-strike)+side*strike*(dx+109+(hook?14:upper?-dx*.67:0))
   const ey=1096-(hook?624*strike:0)
   if(hook && ey<1050){
    // On a hook the elbow crosses the edge of the field of view.
@@ -494,33 +625,59 @@ function povArm(p,F,side,w){
 }
 
 function pov(p,F,w){
- const first=F.left.age<F.right.age?1:-1
+ const first=F.left.strike||F.right.strike?(F.left.age<F.right.age?1:-1):
+  (F.gloves?.[0]?.extension||0)>(F.gloves?.[1]?.extension||0)?-1:1
  povArm(p,F,first,w)
  povArm(p,F,-first,w)
 }
 
-function background(canvas,W,H,w){
+function background(canvas,W,H,w,place){
  const layer=typeof OffscreenCanvas==='function'?new OffscreenCanvas(W,H):canvas.ownerDocument.createElement('canvas')
  layer.width=W;layer.height=H
  const ctx=layer.getContext('2d')
  ctx.setTransform(H/900,0,0,H/900,W/2,0)
- warehouse(ctx,w)
+ backdrop(ctx,w,place)
  return layer
+}
+
+// Save the drawing parameters only. A replay does not rerun detection or
+// store canvas pixels, camera frames or a mutable rendering context.
+const motionKeys=['delivery','isHook','isBody','rising','arc','pressure','stagger','blast','prep','dl','dr','pl','pr','ko','duck','dx','pose','step','roll']
+export function drawnFrame(canvas,state){
+ const scene=scenes.get(canvas)
+ if(!scene||scene.last!==state.t)return null
+ const motion={width:canvas.width,height:canvas.height}
+ for(const key of motionKeys)motion[key]=scene[key]
+ const contacts={}
+ for(const side of ['left','right']){
+  const q=state.contacts?.[side]
+  if(!q)continue
+  const {x,y,anchor,blocked,zone,power,pad}=q
+  contacts[side]={x,y,anchor,blocked,zone,power,pad}
+ }
+ return {...state,motion,contacts,guard:state.guard?.slice(),opponentGuard:state.opponentGuard?.slice()}
 }
 
 export function paintRing(canvas,s={}){
  const h=Math.max(1,canvas.clientHeight||900),w0=Math.max(1,canvas.clientWidth||1600)
  const ratio=Math.min(globalThis.devicePixelRatio||1,1600/h,2800/w0)
- const W=Math.max(1,Math.round(w0*ratio)),H=Math.max(1,Math.round(h*ratio)),w=W*900/H
+ const W=s.motion?.width??Math.max(1,Math.round(w0*ratio)),H=s.motion?.height??Math.max(1,Math.round(h*ratio)),w=W*900/H
+ const place=Object.hasOwn(floors,s.place)?s.place:'hall'
  let scene=scenes.get(canvas)
- if(!scene||W!==canvas.width||H!==canvas.height){
+ if(!scene||scene.place!==place||W!==canvas.width||H!==canvas.height){
   canvas.width=W;canvas.height=H
   const ctx=canvas.getContext('2d',{alpha:false})
   if(!ctx)return
-  scene={p:painter(ctx),bg:background(canvas,W,H,w),last:0,reduce:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')}
+  scene={p:painter(ctx),place,bg:background(canvas,W,H,w,place),last:0,reduce:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')}
   scenes.set(canvas,scene)
  }
+ if(s.motion){
+  // Recreate the exact easing values, even after a cut or a resize.
+  for(const k of motionKeys)scene[k]=s.motion[k]
+  scene.last=s.t
+ }
  const {p,bg}=scene
+ p.boxer=opponent(s.fighter);p.ownKit=s.ownKit;p.vest=s.vest
  const {c,start,end,rect,oval,shape}=p
  const t=Number.isFinite(s.t)?s.t:performance.now(),dt=min(80,max(0,t-scene.last))
  const hand=s.hand==='right'?1:-1,progress=cap(s.progress||0)
@@ -534,11 +691,13 @@ export function paintRing(canvas,s={}){
  const active=s.mode==='play'||s.mode==='pause'
  // Stabilize direction through contact. An attack can end on the very
  // sample that starts the CPU's post-punch recovery or the player's counter.
+ const fake=active&&s.phase==='feint'
  const atk=active&&(s.phase==='windup'||s.action==='guard'||s.action==='duck')
- if(atk||scene.delivery==null){
+ if(atk||fake||scene.delivery==null){
   scene.delivery=(s.attackHand??s.side)==='right'?1:-1
   scene.isHook=s.action==='duck'||s.attackKind==='hook'
   scene.isBody=s.attackKind==='body'
+  scene.rising=s.attackKind==='uppercut'
  }
  const delivery=scene.delivery
  const arc=lerp('arc',scene.isHook?1:0,41)
@@ -554,7 +713,7 @@ export function paintRing(canvas,s={}){
  const incoming=atk?ease((progress-.76)/.24):0
  const evade=pulse(s.evade,20,155)
  const blast=lerp('blast',max(incoming,evade,block,hurt),atk?20:54)
- const prep=lerp('prep',atk?ease(progress*4.4)*(1-ease((progress-.69)/.22)):0,48)
+ const prep=lerp('prep',fake?.82*sin(PI*progress):atk?ease(progress*4.4)*(1-ease((progress-.69)/.22)):0,48)
  const open=side=>!active?false:
    typeof s.opponentGuard?.[side==='right'?1:0]==='boolean'?
    !s.opponentGuard[side==='right'?1:0]:s.action===side||s.action==='open'
@@ -570,7 +729,7 @@ export function paintRing(canvas,s={}){
   return {age,style:style||'straight',strike:punchMotion(age)}
  }
  const left=swing(-1,s.leftPunch,s.leftStyle),right=swing(1,s.rightPunch,s.rightStyle)
- const F={t,low:scene.isBody?1:0,arc,blast,flinch,fold,power,hurt,hand,blow,twist,prep,block,down,duck,dropL,dropR,leftUp,rightUp,
+ const F={t,gloves:s.gloves,rising:scene.rising?1:0,footwork:lerp('step',active?s.stepX||0:0,163),roll:lerp('roll',active?s.slipX||0:0,100),low:scene.isBody?1:0,arc,blast,flinch,fold,power,hurt,hand,blow,twist,prep,block,down,duck,dropL,dropR,leftUp,rightUp,
    spray:cap((s.hit??9999)/346),left,right,pressure,delivery,stagger,covered,fatigue}
  const shake=flinch*3.8+fold*1.6+hurt*10+block*4+covered*1.8
  const trans=scene.reduce?.matches?0:1
@@ -586,10 +745,16 @@ export function paintRing(canvas,s={}){
   oval(x,y,i%3===0?1.7:1,1.2,'#ffe39472')
  }
  const fit=min(1,w/735),x0=-pose*min(w*.23,max(0,(w-480)*.49))
- start(x0+offsetX,offsetY+(1-fit)*375,fit,fit,trans*hurt*.023)
- F.targets=arenaTargets(canvas,t)
- fighter(p,s,F)
- end()
+ if(s.equipment&&!lobby){
+  F.targets=trainingMap(w,t,s.equipment)
+  paintEquipment(p,F.targets,s)
+  F.targetX=0;F.targetY=400
+ }else{
+  start(x0+offsetX,offsetY+(1-fit)*375,fit,fit,trans*hurt*.023)
+  F.targets=arenaTargets(canvas,t)
+  fighter(p,s,F)
+  end()
+ }
  const tx=F.targetX*fit+offsetX,ty=F.targetY*fit+offsetY+(1-fit)*375
  if(pose<.98){
   const x=offsetX*.34,y=offsetY*.19+pose*285

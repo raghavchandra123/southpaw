@@ -1,4 +1,6 @@
 #roundLibrary{width:min(44rem,94vw);max-height:88vh;padding:0 clamp(16px,3vw,32px) 20px;overflow:auto;overscroll-behavior:contain;background:#0a1320}
+#roundLibrary .filters select{font-size:15px;margin:5px 0;width:100%;padding:.75em}
+#roundLibrary .libraryActions:empty{display:none}
 #roundLibrary h2{font-size:clamp(26px,5vw,46px)}
 #roundLibrary>p{font-size:14px;line-height:1.5;color:#c5ced8}
 #roundLibrary [role=status]{color:var(--gold)}
@@ -13,3 +15,16 @@
 #roundLibrary .libraryConfirm{background:#4b2119;border-radius:5px;padding:10px;margin-top:8px;font-size:14px}
 #roundLibrary video{display:block;width:100%;max-height:45vh;background:#000;border-radius:5px;object-fit:contain}
 @media(max-width:520px){#roundLibrary .libraryActions small{flex-basis:100%}#roundLibrary .libraryActions{justify-content:start}}
+.libraryRound>small{display:block;margin:.55em 0;line-height:1.42}
+#roundLibrary .punchPane{padding:1em;margin-top:.85em;background:#050d19;border:1px solid #4c6b77;border-radius:6px}
+.punchReview{display:flex;align-items:center;gap:1em;padding:.2em 0 .8em}
+.punchReview canvas{width:35%;max-width:220px;height:auto;border-radius:4px}
+.punchReview p{font-size:14px;line-height:1.4;margin:.6em 0}
+.punchReview strong{color:var(--ice);font-size:15px}
+#roundLibrary .punchPane select{font-size:14px;min-width:10em;flex:auto;width:12em;margin:0}
+#roundLibrary .punchPane small{display:block;line-height:1.45;margin-top:.5em}
+@media(max-width:570px){
+ .punchReview{flex-direction:column;align-items:start}
+ .punchReview canvas{width:min(63%,175px);align-self:center}
+ #roundLibrary .punchPane select{order:-1;flex-basis:100%}
+}

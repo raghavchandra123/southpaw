@@ -42,7 +42,7 @@ export class Spar {
     this.done=false;this.won=false;this.reason=null;this.mistakes={}
     this.events=[];this.clean=[];this.last=[null,null]
     this.missed=this.headHits=this.torsoHits=this.bodyHits=this.lightHits=this.cleanHits=0
-    this.readLoad=0;this.loadAt=0;this.unseenRun=0;this.repeats=0;this.lastZone=null;this.readUntil=0;this.fatigueShots=0
+    this.shortRun=0;this.readLoad=0;this.loadAt=0;this.unseenRun=0;this.repeats=0;this.lastZone=null;this.readUntil=0;this.fatigueShots=0
     this.lastTarget=this.previousTarget=null;this.sameTarget=this.repeatedPairs=0;this.lastSmash=-Infinity
     this.fromDodge=false
     this.rates=[];this.peakFive=0;this.lastClean=-Infinity
@@ -50,6 +50,7 @@ export class Spar {
     this.lastHand=null;this.sideRepeat=0;this.counterUntil=0
     this.alternating=0;this.deflections=0
     this.guard=[true,true];this.duck=false;this.lean=0
+    this.centerSince=null;this.lowSince=[null,null]
     this.attackHand='left';this.attackKind='straight'
     this.serial=0;this.attackSeries=0;this.lastInterrupted=-Infinity
     this.opponentGuard=[false,false];this.lastHitBy=null
@@ -118,6 +119,7 @@ export class Spar {
     if(this.done)return
     this.lastCovered=[-Infinity,-Infinity];this.exposed=[0,0];this.last=[null,null]
     this.duckAt=this.slipAt=-Infinity;this.duck=false;this.lean=0
+    this.centerSince=null;this.lowSince=[null,null]
     // A pause never erases an incoming attack or drops a hit from the score.
     if(this.phase==='windup'){
       const duration=this.until-this.start
@@ -126,7 +128,9 @@ export class Spar {
     }
   }
   readDefense(pose){
-    if(!pose||pose.valid===false){this.guard=[false,false];return}
+    if(!pose||pose.valid===false){
+      this.guard=[false,false];this.centerSince=null;this.lowSince=[null,null];return
+    }
     const tilt=Number.isFinite(pose.lean)?pose.lean:0
     const low=!!pose.duck
     // Track the pose every frame, but one bob cannot grant continuous
@@ -137,6 +141,9 @@ export class Spar {
     }
     this.lean=tilt;this.duck=low
     this.guard=[!!pose.guard?.[0],!!pose.guard?.[1]]
+    this.centerSince=pose.coverage?.tight&&this.guard.every(Boolean)?this.centerSince??this.time:null
+    for(let i=0;i<2;i++)this.lowSince[i]=pose.coverage?.low?.[i]&&this.exposed[i]<=this.time?
+      this.lowSince[i]??this.time:null
     if(this.guard.some((up,i)=>!up&&this.time-this.lastCovered[i]>115))this.lastOpen=this.time
     for(let i=0;i<2;i++)if(this.guard[i]&&this.exposed[i]<=this.time)this.lastCovered[i]=this.time
   }
@@ -150,19 +157,22 @@ export class Spar {
     this.attacks++
     // A brief recent movement counts even if already returning to centre.
     // Staying off centre permanently cannot defeat every future attack.
-    const body=kind==='body'
+    const body=kind==='body',upper=kind==='uppercut'
     // A fresh lateral step or a covered level change meets a low straight.
     // A high shell alone leaves the ribs open.
-    const duck=this.duckAt>=this.start&&this.time-this.duckAt<=580&&(!body||this.guard.some(Boolean))
+    const duck=!upper&&this.duckAt>=this.start&&this.time-this.duckAt<=580&&(!body||this.guard.some(Boolean))
     const slip=!hook&&this.slipAt>=this.start&&this.time-this.slipAt<=580
     const avoided=duck||slip
     const covered=this.lastCovered.map((v,i)=>this.time-v<=115&&this.exposed[i]<=this.time)
-    const block=!body&&covered[i]&&(covered[1-i]||!hook)&&this.stamina>=9&&this.time-this.lastThrow>150
+    const lowCover=this.lowSince[i]!==null&&this.time-this.lowSince[i]>=86&&covered[1-i]
+    const tight=this.centerSince!==null&&this.time-this.centerSince>=86&&covered.every(Boolean)&&!this.duck
+    const shield=upper?tight:body?lowCover:covered[i]&&(covered[1-i]||!hook)
+    const block=shield&&this.stamina>=9&&this.time-this.lastThrow>150
     this.unanswered=block&&!avoided&&covered.every(Boolean)?this.unanswered+1:0
     const decision={...atImpact(this),unanswered:this.unanswered,covered,coverAgeMs:this.lastCovered.map(t=>elapsed(this.time,t)),
       exposedForMs:this.exposed.map(t=>Math.max(0,t-this.time)),
       duckAgeMs:elapsed(this.time,this.duckAt),slipAgeMs:elapsed(this.time,this.slipAt),
-      duck,slip,blockEligible:block}
+      duck,slip,lowCover,tight,blockEligible:block}
     if(avoided||block){
       this.defended++
       if(avoided)this.evades++
@@ -173,16 +183,16 @@ export class Spar {
       const delta=this.award(avoided?70:20)
       // Heavy hooks move a planted guard a little. Slipping or ducking
       // avoids this chip damage without locking the boxer into a routine.
-      const damage=avoided||!hook?0:Math.min(this.lives,decimal(this.cfg.damage*.15))
+      const damage=avoided||!hook&&!upper?0:Math.min(this.lives,decimal(this.cfg.damage*.15))
       this.lives=decimal(this.lives-damage)
       this.emit(avoided?'dodge':'block',{kind,hand,damage,delta,slip,counter:true,decision})
     }else{
       const partial=covered.some(Boolean)
-      const power=(hook?1.22:1)*(partial?.75:1)*(this.opponentStamina<12?.8:1)
+      const power=(hook?1.22:upper?this.duck?1.35:1.08:1)*(partial?.75:1)*(this.opponentStamina<12?.8:1)
       const damage=Math.min(this.lives,decimal(this.cfg.damage*power))
       this.hitsTaken++;this.lives=decimal(this.lives-damage)
       this.streak=0;this.combo=0;this.counterUntil=0
-      const reason=body?'Body straight':hook?'Hook':'Straight'
+      const reason=upper?'Uppercut':body?'Body straight':hook?'Hook':'Straight'
       this.mistakes[reason]=(this.mistakes[reason]||0)+1
       this.emit('hurt',{hand,kind,damage,delta:0,slip:false,counter:false,reason,decision})
     }
@@ -253,10 +263,17 @@ export class Spar {
     // and recovery instead when the camera supplies an arm trajectory.
     // Older playbacks and keyboard inputs have no such observations.
     const tracked=Number.isFinite(e.excursion)&&Number.isFinite(e.elbowTravel)&&Number.isFinite(e.reach)
-    const shortStroke=tracked?e.elbowTravel<.09&&e.excursion<.34:
+    const support=tracked&&Number.isFinite(e.drive?.score)?clamp(e.drive.score):null
+    // An isolated measuring jab still scores. Repeated short, low-travel
+    // movements can't turn into power counters just because of a dodge.
+    // Require at least two usable samples and agreement across the arm.
+    const compact=tracked&&e.visibility>=.45&&e.observations>=2&&e.excursion<.74&&
+      e.elbowTravel<.31&&e.reach<.93&&commitment<.53&&(support==null||support<.35)
+    this.shortRun=clamp(this.shortRun*Math.exp(-gap/6400)+(compact?1:-1.5),0,4)
+    const shortSeries=compact&&this.shortRun>=2.18
+    const shortStroke=tracked?shortSeries||e.elbowTravel<.09&&e.excursion<.34:
       Number.isFinite(e.speed)&&(speed<.17||commitment<.56&&speed<.24)
     const lowVisibility=Number.isFinite(e.visibility)&&e.visibility<.45
-    const support=tracked&&Number.isFinite(e.drive?.score)?clamp(e.drive.score):null
     const transfer=support==null?1:.32+.68*support
     const lowCommitment=commitment<.35, rushed=gap<155
     const tapped=!!e.limit||lowVisibility||shortStroke||lowCommitment
@@ -319,8 +336,8 @@ export class Spar {
     this.readLoad=clamp(load,0,5)
     this.loadAt=this.time
     const pressure=support==null?.67*this.unseenRun:this.readLoad
-    const predictable=observed&&pressure>2.05&&(support==null||lowSupport>.5)
-    const pattern=this.patternReason(zone)
+    const predictable=!this.practice&&observed&&pressure>2.05&&(support==null||lowSupport>.5)
+    const pattern=this.practice?null:this.patternReason(zone)
     const read=!!pattern||predictable
     const counter=liveCounter&&(!pattern||this.fromDodge||this.level==='amateur')
     const braced=read&&(!counter||predictable&&!this.fromDodge)&&!weak&&!missed
@@ -359,9 +376,9 @@ export class Spar {
     const damage=missed||weak?0:Math.min(this.hp,decimal((blocked?.32:3.65)*scaled))
     // A tap may also arrive too soon or after fatigue. Retain all active
     // reasons, not just the first one selected for the on-screen message.
-    const weakReasons=[e.limit,lowVisibility&&'lowVisibility',shortStroke&&(tracked?'shortStroke':'slow'),
+    const weakReasons=[e.limit,lowVisibility&&'lowVisibility',shortSeries?'shortSeries':shortStroke&&(tracked?'shortStroke':'slow'),
       lowCommitment&&'lowCommitment',rushed&&'rushed',tired&&'tired'].filter(Boolean)
-    const decision={...atImpact(this),tracked,transfer,weakReasons,prepared,rhythm,liveCounter,
+    const decision={...atImpact(this),tracked,compact,shortRun:this.shortRun,transfer,weakReasons,prepared,rhythm,liveCounter,
       counterBasis:byCapture?'capture':'decision',counterUntilMs:this.counterUntil,counterFromDodge:eligible&&this.fromDodge,counterMultiplier:counter?1.5:1,
       sameTarget:this.sameTarget,repeatedPairs:this.repeatedPairs,readLoad:this.readLoad,unseenRun:this.unseenRun,predictable,read,resistance,lowSupport,pressure,braceReason:blocked?null:braceReason,
       aimed,target,contactModel:contact?'provided':aimed?'bounds':'default',
@@ -391,7 +408,7 @@ export class Spar {
       sampleDelay:e.sampleDelay,observations:e.observations,pitch:e.pitch,elbowSpreadMs:e.elbowSpreadMs,timing:e.timing,
       limit:e.limit,earlyResolution:e.earlyResolution,confidence:e.confidence,measuredAt:e.measuredAt}
     this.last[i]=shot
-    this.emit('punch',{...shot,decision})
+    this.emit('punch',{...shot,guardBreak:!!breakGuard&&!missed,decision})
     this.hp=decimal(this.hp-damage)
     if(tired)this.fatigueShots++
     if(missed){
@@ -465,6 +482,6 @@ export class Spar {
   }
   summary(){
     const {level,seed,seconds,won,reason,score,best,landed,blocked,thrown,attacks,defended,evades,slips,counters,hitsTaken,maxhp,hp,maxLives,lives,clean,mistakes,comboBest,guardBreaks,interrupts,staminaHits}=this
-    return {bracedHits:clean.filter(s=>s.braced).length,missed:this.missed,headHits:this.headHits,bodyHits:this.bodyHits,torsoHits:this.torsoHits,lightHits:this.lightHits,cleanHits:this.cleanHits,peakFive:this.peakFive,fatigueShots:this.fatigueShots,level,seed,seconds,won,reason,score,best,landed,blocked,thrown,attacks,defended,evades,slips,counters,hitsTaken,maxhp,hp,maxLives,lives,clean,mistakes,comboBest,guardBreaks,interrupts,staminaHits}
+    return {cleanCounters:clean.filter(s=>s.counter&&!s.braced&&!s.weak).length,bracedHits:clean.filter(s=>s.braced).length,missed:this.missed,headHits:this.headHits,bodyHits:this.bodyHits,torsoHits:this.torsoHits,lightHits:this.lightHits,cleanHits:this.cleanHits,peakFive:this.peakFive,fatigueShots:this.fatigueShots,level,seed,seconds,won,reason,score,best,landed,blocked,thrown,attacks,defended,evades,slips,counters,hitsTaken,maxhp,hp,maxLives,lives,clean,mistakes,comboBest,guardBreaks,interrupts,staminaHits}
   }
 }

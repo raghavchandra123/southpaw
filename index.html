@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><title>Southpaw · Fight Night</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css"><link rel="stylesheet" href="./pair.css?v=2"></head>
-<body data-mode="lobby">
+<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=46"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=46"><link rel="preload" href="./art/cover.webp" as="image"></head>
+<body data-mode="lobby" data-story="true">
 <canvas id="ring" aria-hidden="true"></canvas>
-<div id="vignette"></div><div id="glow"></div>
+<div id="cover" aria-hidden="true"></div><div id="vignette"></div><div id="glow"></div>
 <header>
 <div id="brand"><i></i>SOUTHPAW</div>
 <span id="connection" role="status">Loading game</span><div class="spacer"></div>
@@ -12,30 +12,44 @@
 <button id="full" title="Full screen (F)">Full screen</button>
 <button id="pause" hidden>Pause</button>
 </header>
+<aside id="saveWarning" role="alert" hidden><span id="saveProblem"></span><button id="rescue">Back up now</button></aside>
 <main id="lobby" class="panel">
 <div class="lobbyModes" role="group" aria-label="Play mode">
-<button id="freeMode" aria-pressed="true">Free sparring</button>
+<button id="storyMode" aria-pressed="true">Story</button>
+<button id="freeMode" aria-pressed="false">Free sparring</button>
 <button id="tutorial" aria-pressed="false"><i></i> Live tutorial</button>
 </div>
-<div id="freeIntro">
+<div id="careerIntro">
+<div class="eyeline"><span id="chapterLabel">A boxing career</span><span id="slotLabel"></span></div>
+<h1 id="careerTitle">The long <em>count</em></h1>
+<p id="chapterSummary" class="blurb">Forty sessions of training, fights and choices between rounds. Every result stays with you.</p>
+<div id="storyProgress"><div></div></div>
+<div class="eyeline"><span id="nextTitle"></span><span id="sessionLength"></span></div>
+<div id="careerButtons"><button id="manage">Career</button><button id="intervals">Intervals</button><button id="locker">Locker</button><button id="saves">Saves</button></div>
+<button id="ending" class="primary" hidden>Watch ending</button>
+</div>
+<p id="saveAlert" role="status" hidden></p>
+<div id="freeIntro" hidden>
 <h1>Fight <em>night</em></h1>
-<p class="blurb">Aim for the head, chest or body. Slip a punch and catch Rook on the counter.</p>
+<p class="blurb">Punch freely. Clean hits score one mark. Counters and strong shots score two. Outscore your opponent or win by knockout.</p>
 <div class="settings">
-<label>Opponent<select id="difficulty"><option value="amateur">Rook · Easy</option><option value="club">Rook · Club</option><option value="pro">Rook · Pro</option></select></label>
+<label>Opponent<select id="opponent"></select></label>
+<label>Level<select id="difficulty"><option value="amateur">Easy</option><option value="club">Club</option><option value="pro">Pro</option></select></label>
 <label>Round<select id="duration"><option value="60">1 minute</option><option selected value="90">90 seconds</option><option value="180">3 minutes</option></select></label>
-</div></div>
+</div><small id="opponentTip"></small></div>
 <div id="practiceIntro" hidden>
 <h1>Live <em>tutorial</em></h1>
 <p class="blurb">Choose a camera, then follow Rook in the ring. Try a clean punch, see why he braces, change levels and counter.</p>
 <small>5 steps · Up to 3 minutes · Pause to skip a step</small>
 </div>
-<div id="setup"><img id="qr" alt="Pair Pixel" hidden>
+<div id="cameraArea"><div id="setup"><img id="qr" alt="Pair Pixel" hidden>
 <div><strong id="pairTitle">Camera setup</strong>
 <p id="pairHint">Keep your head, hands and waist in view. Leave room to move.</p>
 <details hidden><summary>Local connection</summary><a id="link"></a><small id="cert"></small></details></div></div>
 <div class="starts"><button class="primary" id="start" disabled>Use Pixel</button><button class="primary" id="mac" disabled>Use camera</button></div>
-<small id="privacy">Camera play records silent video and tracking on this device.</small>
-<p id="error" role="alert" hidden></p>
+<small id="privacy">Camera play records silent video and tracking on this device, including breaks.</small>
+</div><p id="error" role="alert" hidden></p>
+<small id="storageWarning" hidden></small>
 <div class="row"><button id="keys">Play with keys</button><button id="how">How to play</button><button id="recordings" hidden>Recordings</button></div>
 <div id="best"></div>
 </main>
@@ -46,16 +60,40 @@
 <div id="lessonHint"></div>
 <div id="lessonMeter"><div id="lessonFill"></div></div>
 </div><div id="lessonTarget" hidden></div>
+<div id="roundBar" hidden><span id="roundIndex"></span><span id="roundAim"></span><span id="roundValue"></span></div>
 <div id="top">
 <div><div class="split"><b>YOU</b><span id="points"></span></div><div class="meter" id="you"><div id="health"></div></div><div class="fuel"><div id="energy"></div></div></div>
 <div id="clock"></div>
-<div><div class="split"><span id="count"></span><b>ROOK</b></div><div class="meter"><div id="him"></div></div><div class="fuel"><div id="tire"></div></div></div>
+<div><div class="split"><span id="count"></span><b id="enemyName">ROOK</b></div><div class="meter"><div id="him"></div></div><div class="fuel"><div id="tire"></div></div></div>
 </div>
 <div id="callout"><b id="streak"></b><span id="quick"></span>
 <div id="shotSpeed" hidden><small>Shot speed · extension</small><b id="leftSpeed"></b><b id="rightSpeed"></b></div></div>
-<div id="pop"></div><div id="recentShots" aria-label="Recent punches"></div><div id="contacts"></div><div id="framing" hidden></div>
+<div id="readTip" hidden></div><div id="pop"></div><div id="recentShots" aria-label="Recent punches"></div><div id="contacts"></div><div id="framing" hidden></div>
 <div id="command"><div id="eyebrow"></div><div id="word"></div><div id="line"><div></div></div><p id="hint"></p></div>
 <div id="side"><div id="posebox"><canvas id="skeleton" width="240" height="180"></canvas></div><div id="hands"><div>L</div><div>R</div></div><small id="info"></small></div>
+</section>
+<section id="cinema" hidden aria-label="Story">
+<div id="still"><div id="backdrop"></div><canvas id="roundTape" hidden aria-hidden="true"></canvas><div id="grain"></div><div id="actor"></div><div id="shade"></div></div>
+<div id="script">
+ <div id="sceneHeader"><div><div id="sceneNumber" class="tag"></div><div id="place"></div></div>
+ <div id="restBadge"><b id="restTime"></b><span id="restLabel"></span></div></div>
+ <div id="restRule"><div id="restFill"></div></div>
+ <div id="recovered" hidden><div class="tag" id="lastRound"></div><div id="cornerNumbers"></div></div>
+ <div id="storyText">
+  <div id="subtitle" aria-live="polite"><div id="speaker"></div><div id="words"></div><div id="sentence"><div></div></div></div>
+  <div id="choices" hidden><div id="chooseHint"></div>
+   <div class="decisions"><button id="answer0"><small></small><b></b><span></span></button>
+    <button id="answer1"><small></small><b></b><span></span></button></div>
+   <div id="chooseWarning" role="status"></div>
+  </div>
+  <div id="reel" hidden><div id="reelTime" class="tag"></div><b id="reelTitle"></b><div id="reelTip"></div></div>
+  <div id="briefing" hidden><div class="tag" id="nextRound"></div><div id="taskName"></div><div id="taskText"></div><div id="coachTip"></div></div>
+ </div>
+ <div id="storyControls">
+  <button id="reviewScene">Text</button><button id="watchBack" hidden>Replay</button><button id="readAloud" title="Read dialogue using a local English voice">Read aloud</button>
+  <span class="spacer"></span><div id="gesture"></div><button id="nextLine">Next</button><button id="continueScene">Skip scene</button>
+ </div>
+</div>
 </section>
 <section id="cal" hidden><div class="tag" id="phase">Find your stance</div><h2 id="instruction">Stand in view</h2><p id="detail"></p><div class="meter"><div id="fill"></div></div><img id="backupQr" hidden alt="Reconnect Pixel"><div class="row"><button id="exitCal">Back to corner</button><button id="newCode">Show QR</button></div></section>
 <section id="summary" class="panel" hidden>
@@ -64,15 +102,64 @@
 <button class="primary" id="rematch">Rematch <b>→</b></button>
 <div class="row"><button id="corner">Corner</button><button id="again" hidden>Repeat tutorial</button><button id="export">Export round</button><button id="review" hidden>Recordings</button></div>
 </section>
+<section id="recap" class="panel" hidden>
+ <div class="tag" id="recapTag"></div><h1 id="recapTitle"></h1>
+ <div id="recapOutcome"></div><div id="roundPips"></div>
+ <div id="summaryStats" class="dataGrid"></div>
+ <p id="recapKit" hidden></p><p id="recapTip"></p><p id="recapSaved"></p>
+ <button class="primary" id="toLobby">Back to career</button>
+ <div class="row"><button id="saveBackup">Back up career</button><button id="watchEnding" hidden>Watch ending</button><button id="recapLibrary">Recordings</button></div>
+</section>
+<dialog id="careerBook">
+ <div class="bookHead"><h2 id="bookTitle"></h2><button id="bookClose">Done</button></div>
+ <div id="books">
+  <section id="recordsTab" hidden>
+   <p id="careerLine"></p><div id="totals" class="dataGrid"></div>
+   <p id="badges"></p><div id="standings"></div>
+   <h3>Session history</h3><div id="pastNights"></div>
+  </section>
+  <section id="tempoTab" hidden>
+   <div class="settings"><label>Rounds<select id="workFor"></select></label><label>Recovery<select id="recoverFor"></select></label></div>
+   <div class="settings"><label>Difficulty<select id="campLevel"><option value="story">Adaptive</option><option value="amateur">Easy</option><option value="club">Club</option><option value="pro">Pro</option></select></label><label>Next round<select id="autoplay"><option value="yes">Automatic</option><option value="no">Wait for me</option></select></label></div>
+   <p id="estimate"></p>
+   <p>Recovery is a minimum. Unanswered decisions wait for you. You can skip the rest or pause at any time.</p>
+   <div class="settings"><label>Music<select id="music"><option value="0">Off</option><option value="1">Low</option><option value="2">Full</option></select></label>
+   <label>Subtitles<select id="speech"><option value="no">Text only</option><option value="yes">Read aloud</option></select></label></div>
+   <p id="voiceAvailability"></p>
+   <div class="settings"><label>Round replay<select id="showReel"><option value="auto">When there is time</option><option value="off">Off</option></select></label></div>
+   <p>Replay shows a few moments from the ring in slow motion. It uses the game graphics and disappears after the break. It never adds time to recovery.</p>
+   <p id="paceHelp"></p>
+  </section>
+  <section id="glovesTab" hidden>
+   <div id="wallet"></div><p>Spend fight purses on new colours. Every pair hits equally hard. Some story choices use the same money.</p>
+   <div id="gear"></div>
+   <h3>Earned pairs</h3>
+   <p>Each skill counts once per session. Meet its target in any one round. Wear your unlocked gloves here or in free fights.</p>
+   <div id="earnedPairs"></div>
+   <details><summary>Track skills</summary><div id="marksList"></div></details>
+  </section>
+  <section id="slotsTab" hidden>
+   <p>Three careers on this browser. Your decisions and completed rounds save automatically. Backups include career progress, separate from video and tracking.</p>
+   <div id="slots"></div>
+   <button id="importSave">Load backup into empty slot</button><input type="file" id="careerFile" accept=".json,application/json" hidden>
+   <p id="fileMessage" role="status"></p>
+  </section>
+ </div>
+ <p id="bookNotice" role="status"></p>
+</dialog>
+<dialog id="transcript"><div class="bookHead"><h2>In the corner</h2><button id="transcriptClose">Back</button></div><div id="textLog"></div></dialog>
 <dialog id="help"><h2>Win the round</h2>
-<p><strong>Free sparring</strong> Throw either hand at any time. Aim at eye level for the head or lower for chest and body. Shots can miss or catch a glove or forearm. Body shots drain Rook’s stamina. Change levels when Rook braces.</p>
-<p><strong>Braced</strong> Your punch landed for reduced damage. Rook can anticipate a repeated target, rhythm or hand, or a run of punches with little visible shoulder movement. The shot details show the reason. Try a different opening. No big windup needed.</p>
-<p><strong>Defense</strong> Hold your fists by your cheeks to block. Slip a straight by shifting your head sideways or duck as a hook comes in. A successful defense makes the next punch more powerful.</p>
-<p><strong>Stamina</strong> The thin bar below your health refills between punches. Taps, rushed shots and exhausted punches do no damage. To win, knock Rook out or take less damage as a percentage of health after dealing over 10%.</p>
+<p><strong>Story</strong> Choose a camera or keyboard to start. Sessions combine bag work, pads, sparring and free fights. In a break, lower both hands into view, then hold one hand high beside your head to pick that side. You can also click or press 1 / 2. Both hands high skip text or start the next round. You can pause at any time.</p>
+<p><strong>Round marks</strong> Land cleanly for one mark, two for a counter or a committed shot from a set guard. Opponents get two for a clear hit or one through a partial guard. Blocks, taps, misses and braced hits earn no marks. Most marks wins at the bell once you meet the clean hit minimum shown on your side. Land a clean hit per 24 seconds, rounded up for the whole round. Damage percentage breaks a scoring tie. The separate points total tracks your personal best.</p>
+<p><strong>Scoring</strong> A knockdown advantage wins the round. Each fight round is worth 10 to the winner and 9 to the loser, or 8 after a knockdown advantage. After a knockdown you carry on to the bell. Camp targets are separate. A loss moves the story forward. Pause and save to replay only the unfinished round.</p>
+<p><strong>Free sparring</strong> Throw either hand at any time. Aim at eye level for the head or lower for chest and body. Shots can miss or catch a glove or forearm. Body shots drain the other boxer’s stamina. Change levels when they brace.</p>
+<p><strong>Braced</strong> Your punch landed for reduced damage. A boxer can anticipate a repeated target, rhythm or hand, or a run of punches with little visible shoulder movement. The shot details show the reason. Try a different opening. No big windup needed.</p>
+<p><strong>Defense</strong> Hold your fists by your cheeks to block. Slip a straight by shifting your head sideways or duck as a hook comes in. Blue body shots go under a high guard. Slip, duck with a hand up, or tuck the elbow and lower that fist to your chest with the other hand up. On Club and Pro, slip sideways or bring both fists close in front of your cheeks for a violet uppercut. Ducking into one hurts. A successful defense opens a short counter window.</p>
+<p><strong>Stamina</strong> The thin bar below your health refills between punches. Taps, rushed shots and exhausted punches do no damage. In free sparring a knockout ends the fight. In Story you get back up and finish the round.</p>
 <p><strong>Setup</strong> Place the camera near chest height and face it with space to move. Keep your head, elbows and wrists in view. Start with easy shadowboxing. No gloves required. Pace counts detected punches over five seconds. Shot speed estimates how long each hand takes to extend. Lower times mean quicker extension. Quicker and slower compare recent shots with the same hand and style. This estimate can be off by several frames. It does not set damage. A camera cannot measure impact force.</p>
-<p><strong>Keys</strong> A / D punch. Hold C for chest or Shift for body. W guards and S ducks. Space pauses and F toggles full screen.</p>
+<p><strong>Keys</strong> A / D punch. Hold C for chest or Shift for body. W guards, S ducks, Q / E slip and W + X closes your guard. Space pauses and F toggles full screen. Enter moves through dialogue.</p>
 <small id="cameraHelp">Camera rounds are saved in this browser.</small>
 <div class="row"><button id="dismiss" class="primary">Got it</button><button id="last">Export last round</button></div></dialog>
-<dialog id="break"><div class="tag">Time out</div><h2>In your corner</h2><p>Catch your breath. The clock is stopped. <span id="pausedCam">Camera recording continues.</span></p>
-<button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="skip" hidden>Skip step</button><button id="end">End round</button></div></dialog>
-<script type="module" src="./fight.js?v=45"></script></body></html>
+<dialog id="break"><div class="tag">Time out</div><h2>In your corner</h2><p><span id="restNote"></span> Catch your breath. The clock is stopped. <span id="pausedCam">Silent recording continues when available.</span></p>
+<p id="pauseWarning" hidden></p><button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="skip" hidden>Skip step</button><button id="end">End round</button></div></dialog>
+<script type="module" src="./fight.js?v=46"></script></body></html>

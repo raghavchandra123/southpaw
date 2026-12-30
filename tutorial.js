@@ -1,6 +1,7 @@
-import {Spar} from './spar.js?v=45'
+import {Spar} from './spar.js?v=46'
 
 export const reasons={
+ sequence:['Same combination','He’s stepping across your punch. Change the order or delay it.'],
  target:['Same spot','Change levels or wait for an opening.'],
  rhythm:['Same rhythm','Pause for a beat or change the order.'],
  lowSupport:['Little shoulder motion seen','Reset at your cheek. Keep your shoulders and waist in view.'],

@@ -1,0 +1,128 @@
+// No wall clock timers. Pause or hide the game and even an unanswered
+// decision is still there when you get back. A scene can overrun recovery.
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
+export function readingMs(line){
+ const words=line.text.trim().split(/\s+/).length
+ return clamp(1050+words*323+90*(line.text.match(/[.?!]/g)||[]).length,2520,19200)
+}
+export class Interval{
+ constructor(page,{seconds=0,automatic=true,tail=0}={}){
+  this.where=page.where
+  this.lines=page.lines
+  this.choice=page.choice
+  this.answered=page.answered||false
+  this.delay=seconds*1000
+  this.auto=automatic
+  this.tail=tail
+  this.elapsed=this.offset=0
+  this.index=0
+  this.ended=false
+  this.paused=false
+  this.review=[]
+ }
+ get line(){return this.lines[this.index]}
+ get duration(){return this.line?readingMs(this.line):0}
+ get remaining(){return Math.max(0,this.delay-this.elapsed)}
+ get asking(){return !this.line&&!!this.choice}
+ get ready(){return !this.ended&&!this.line&&!this.choice}
+ get phase(){return this.ended?'end':this.line?'text':this.choice?'ask':'ready'}
+ next(){
+  if(this.ended||this.paused||this.asking)return
+  if(this.line){this.review.push(this.line);this.index++;this.offset=0}
+  else this.ended=true
+ }
+ skip(){
+  if(this.ended||this.paused||this.asking)return
+  if(this.ready){this.next();return}
+  this.review.push(...this.lines.slice(this.index))
+  this.index=this.lines.length;this.offset=0
+ }
+ respond(reply){
+  if(this.paused||!this.asking)throw Error('No open decision')
+  this.choice=null;this.lines=reply;this.offset=0;this.index=0;this.answered=true
+ }
+ tick(dt,speaking=false){
+  if(this.ended||this.paused||!(dt>0)||!Number.isFinite(dt))return
+  this.elapsed+=dt;this.offset+=dt
+  if(this.line&&this.offset>=this.duration&&(!speaking||this.offset>this.duration+5500))this.next()
+  if(this.ready&&this.auto&&!this.remaining&&this.offset>=this.tail)this.ended=true
+ }
+}
+
+// The anatomical left wrist is screen-left in the mirror, even if the
+// player crosses hands. A player already drinking, wiping their face or
+// taking off a headset when the prompt appears must lower both hands first.
+const visible=(v,conf=.57)=>v&&v[3]>=conf&&v[0]>=0&&v[0]<=1&&v[1]>=0&&v[1]<=1
+export class HandChoice{
+ constructor(){this.reset()}
+ reset(){
+  this.armed=false;this.rest=null;this.last=null
+  this.hold=null;this.side=null;this.progress=0;this.count=0
+  this.note='Lower both hands into view'
+ }
+ update(m,t,allowBoth=false){
+  const p=m?.p,a=m?.aspect
+  if(!Number.isFinite(t)||!Number.isFinite(a)||a<=0||![0,11,12,15,16].every(i=>visible(p?.[i]))){
+   this.reset();return null
+  }
+  if(this.last!=null&&(t<=this.last||t-this.last>190))this.reset()
+  this.last=t
+  const nose=p[0][1],width=Math.hypot((p[11][0]-p[12][0])*a,p[12][1]-p[11][1])
+  if(width<.053||nose<.075){
+   this.reset();this.note='Leave space above your head';return null
+  }
+  // Keep the threshold just above eye level. A tight projector framing
+  // should not force a player to reach past the edge of the image.
+  const high=[15,16].map(i=>p[i][1]<nose-Math.min(.17*width,nose*.6))
+  // A hand moving across the forehead during a break is not a vote.
+  // Hold an individual hand clear of the face to make a selection.
+  const aside=i=>{
+   const dx=Math.abs(p[15+i][0]-p[0][0])*a
+   const overBrow=nose-p[15+i][1]>Math.min(.34*width,nose*.65)
+   return dx>(overBrow?.15:.29)*width
+  }
+  if(!allowBoth&&high.every(Boolean)){this.reset();return null}
+  const low=[15,16].map(i=>p[i][1]>nose+.09*width)
+  if(low.every(Boolean)){
+   this.hold=this.side=null;this.progress=this.count=0
+   this.rest??=t
+   if(t-this.rest>=170)this.armed=true
+   this.note=this.armed?'Ready':'Lower both hands into view'
+   return null
+  }
+  this.rest=null
+  const side=high[0]&&low[1]&&aside(0)?0:high[1]&&low[0]&&aside(1)?1:high[0]&&high[1]&&allowBoth?2:null
+  if(!this.armed||side===null||side!==this.side){
+   this.hold=null;this.side=null;this.progress=this.count=0
+   if(!this.armed||side===null)return null
+  }
+  this.hold??=t;this.side=side;this.count++
+  this.progress=clamp((t-this.hold)/(side===2?1350:980),0,1)
+  if(this.progress>=1&&this.count>=6){
+   this.reset()
+   return side
+  }
+  return null
+ }
+}
+
+export function cornerAdvice(r){
+ if(!r)return ''
+ if(r.focus==='draw')return r.won?'Good movement. Keep your eyes on his gloves as you reset.':'Wait for the punch, then move your head off the line. Blocks don’t count as evades.'
+ if(r.kind==='guard')return r.evades<r.needMoves?'Move sideways as a straight comes in. You evaded '+r.evades+' of the '+r.needMoves+' required.':r.evades>=3?'Good movement. Try replying as soon as you slip.':'A high guard can block a straight. Move your head for the blue body shot.'
+ if(r.kind==='pair')return r.won?'You linked both hands. Recover each glove after the shot.':'Opposite hand, opposite pad. Aim for both within one second.'
+ if(r.kind==='ladder')return r.won?'Good change of height. Take that variety into the ring.':'Land at a different height from your previous clean hit.'
+ if(!r.thrown)return 'No punches came through. Check that your face, shoulders and both hands are visible.'
+ if(r.miss>r.thrown*.38)return r.kind==='pads'?'Watch the centre of the pads. Let the target come to you.':'Most misses went wide of solid contact. Move the target point in a little.'
+ if(r.lowGas>r.thrown*.2)return 'Try shorter bursts. Give the gold bar a moment to refill.'
+ if(r.touches>r.thrown*.36)return 'Lots of light touches. Finish each extension and bring your glove home.'
+ if(r.braced>=2&&r.braced>=r.landed*.23)return 'The opponent read a pattern. Switch hand or height, then change the timing.'
+ if(r.kind==='counter'&&!r.won)return 'Start the reply as you slip or block. Keep it short.'
+ if(r.blocked>r.thrown*.36)return 'You found the gloves. Try the ribs when both hands go up.'
+ if(r.taken>r.guarded)return 'Try keeping the free hand at your cheek through each attack.'
+ if(r.counters>=2)return 'You landed '+r.counters+' clean counters. Keep making them lead.'
+ if(r.clean>=8&&Math.min(r.body,r.chest,r.head)>0)return 'Clean at three heights. Look for that first opening again.'
+ if(r.clean>=7&&Math.min(r.left,r.right)===0)return 'One hand did all the clean work. Try leading with the other.'
+ if(r.evades)return 'Good head movement. Look for a reply as you come back up.'
+ return r.won?'Solid round. Keep your balance as your hands come back.':'Aim for a clean single first. Add the second shot when you see a gap.'
+}

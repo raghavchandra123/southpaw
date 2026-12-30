@@ -1,0 +1,72 @@
+import {page as p,ask as q,pick as o} from './page.js'
+
+export const one=[
+({flags:g,won,last})=>[
+ p('street','n Plaistow. 6.14 in the morning. On the other side of a steel door a man is singing Happy Birthday to himself.|j How many times has he done that now?|d Four. I think he’s washing his hands.|n The doors part. Frank Delaney steps out of the broken lift with a bag of ice leaking down his trousers.|f Danny Mercer. Bloody hell. I thought you were in Australia.|d Nah. Just upstairs.|f I’ve got a bag needs hitting. Come and see if you remember how.'),
+ p('gym','n Seven years away. Same red bag. Same split along the bottom, where someone once tried to mend it with a bicycle patch.|f What do you reckon?|d If I sign this off you’ll be paying for a new motor by March.|f I meant the bag.',q('reason',
+  o('fun','Just a bit of exercise.','d My trousers are beginning to take a personal interest in my diet.|f Good. You’ll enjoy this bit.'),
+  o('again','I want to fight again.','d I’d like to find out if I was any good.|f I know how good you were. I want to see if you turn up tomorrow.',{f:1}))),
+ p('gym','n There’s a bloke watching from the other side of the ropes. Ginger. A gap in his teeth you could put a pound coin through.|r You the new southpaw?|d Depends. Are you the old one?|r Reece. I’m your welcome committee. If I start talking during a round, hit me. Frank says I’ve got to learn.'),
+ p('gym',`r ${last?.won?'You can have the round. Good news is I’m still extremely handsome.':'I’m having that one. Ask anybody in here who owes me money.'}|f Both of you out. Reece, your missus rang three times.|r That’ll be the wedding venue.|d Congratulations.|r No, she’s doing their cakes. We haven’t even got matching forks yet.`),
+ p('gym','n Someone chalks a date on the pillar. Pete Gates, a man with two purple ears and the expression of a disappointed geography teacher, offers his gloves.|a You know Pete? Used to do doors at the Railway.|d He threw me out once.|a Might be a little bit more personal than I’d intended.'),
+ p('locker','n Asha Bell takes the first-aid tin off the windowsill to make room for you.|a He’s kept your name on that locker. Charges the other lads a fiver a month.|d Should I be worried about the arrears?|a You should be worried he thinks you’re nineteen. Tell me if you want to stop.'),
+ p('gym','r Two more with me. Loser buys the bacon rolls. You coming?|n Your phone is vibrating in the pocket of your overalls. Jamie, then Jamie again.',q('van',
+  o('call','Call Jamie back.','d I’m at the gym. Can I have another ten minutes?|j You can have fifteen. Take my keys out the ignition first, would you?',{j:1}),
+  o('roll','Get breakfast with Reece.','d Draw and you’re paying.|r In that case I recommend the toast.|n The phone goes quiet.',{r:1,j:-1}))),
+ p('gym',`${last?.won?'f One up, Dan. You’ve got him spending his breakfast money already.':'f One down. Get in first and he’ll stop enjoying himself.'}|r I heard about that fight of yours. Little lad from the estate who’s on the telly now.|d Marcus.|r I heard the roof came off.|d The roof was fine. It was the floor I got to know.`),
+ p(g.van==='roll'?'cafe':'street',`n ${won?'You leave with a tick in the margin of Frank’s book.':'Frank has written one word next to your name. Tomorrow.'}|n ${g.van==='roll'?(last?.won?'Reece slides his plate across to you.':'You find enough change for two. Reece gives you half of his.')+' The receipt says 41.':'Jamie has had the heater on for you. Your seat is full of little brass filings.'}|d ${g.reason==='again'?'I said it out loud. First time in years.':'Funny how quickly a bit of exercise gets out of hand.'}|n At 8.02 you put an alarm on for tomorrow.`)
+],
+({flags:g,won})=>[
+ p('home',`n Your dad is buttering toast with the back of a teaspoon. He’s had a perfectly good set of knives since Christmas.|b Jamie says you went in the Arches.|d ${g.van==='roll'?'I see my movements have been circulated to the family.':'He was there. Didn’t he tell you about his lift rescue?'}|b Been asked to go and see you, have I?|d I’ve been back once, Dad.|b Twice. You’re wearing your vest under your shirt.`),
+ p('gym','a See that white square on the wall? It’s where the old timer used to be. When it broke, Frank used to count to three minutes in his head.|d Was he any good?|a Depended which corner you were in.'),
+ p('gym','n Pete Gates nods at your work boots under the bench.|x You still doing lifts? There’s one down my mum’s that occasionally takes a vote on the floor.|d Give us the address.|x Do that after. Don’t want either of us feeling obliged.'),
+ p('gym','n Frank is picking staples out of a sheaf of forms. On top is an application for the small hall show in a fortnight.|f Last time I saw you, your old man was poorly. How’s he now?',q('dad',
+  o('honest','He was fine after six weeks.','d He got better. I just didn’t fancy coming back in here with everyone looking at me.|f You’d be amazed how much time people spend thinking about themselves.',{f:2}),
+  o('shield','It took us a long time.','d It knocked us all sideways.|f Give him my best. He never missed one, your dad.',{f:-1}))),
+ p('gym','n Albie Starr eats a loose raisin off his glove before he gets in.|a We used to have a rule about food in the ring.|x That was already there.|d I feel worse about that than I did a second ago.'),
+ p('locker','n An old newspaper cutting is curling away from the plaster. A nineteen-year-old Marcus Cole, still in his headguard, is lifting both hands. A white boot just makes the frame.|d I had to save for those boots.|a It’s your picture as well. You want it taken down?',q('cutting',
+  o('take','Put it in my kitbag.','n Asha slides a thumbnail under the last drawing pin. On the back, in biro, someone has written both your names.',{a:1}),
+  o('stay','Leave it where it is.','d Can’t keep redecorating every time I lose a fight.|a Thank God for that. Pete would have bankrupted us.'))),
+ p('gym','r Nina’s got a competition on at the bakery. New sandwich. If she wins, they put it on the board with her name on it. Give us an idea.|d Something that shouldn’t work but does.|r I’ll tell her you said that. She likes a useless brief.'),
+ p('gym','n Reece taps his glove twice against yours.|r That’s my thing with my little brother. Two taps means you don’t need to apologise for the last one.|d What’s one mean?|r Could mean anything. That’s why we do two.'),
+ p('gym','f Pete’s next. He’ll take the whole afternoon getting his feet right. Don’t let him set the furniture out.|n Frank folds the form in half, right along the line for your signature.'),
+ p('gym','a You keep looking over here like you’re waiting for permission.|d Terrible habit. I work with my big brother.|a There you go then. One round where he can’t tell you what to do.'),
+ p('street',`n ${won?'Frank is waiting at the van, forms on the bonnet.':'You’re still untying your boots when Frank sticks a form under your nose.'}|f If I put you down for Albie, are you going to vanish on me?|d Is he bringing his own raisins?|n The ink runs a little in the drizzle. Danny Mercer. The D is bigger than you meant it to be.`)
+],
+({flags:g,won,draw,score,last})=>[
+ p('street','n Two weeks of early starts. On the morning of the show, a council officer calls about Pete’s mum’s lift. It is going to be a long job.|j I can get a lad in if I know today. You going to start doing this every weekend?',q('weekend',
+  o('split','Keep me on the early jobs.','d I’ll open up and do the checks. I need you to take the call-outs.|j Fine. You owe me a Saturday without a phone.',{j:1}),
+  o('cash','Give my hours to the apprentice.','d I’ll do without the overtime. Let him have a go.|j Your money. I’ll tell him you said he’s ready.',{j:-1}))),
+ p('gym','f Run me through the plan.|d Go to the hall. Box Albie. Go home.|f Could you give a bit of thought to the middle part?'),
+ p('gym','n Asha makes you take the stairs back down and come through the door again.|a There. That’s the worst bit of fight night for most of them. You’ve done it twice.'),
+ p('gym','r Albie wants to know if you’re the Danny Mercer that fought Marcus Cole.|d Tell him I’m the one who fixed the lift.|r I told him you were dead. He’s going to be delighted.'),
+ p('locker','n At the hall a little girl is selling raffle tickets through the hatch. Dad is sitting beside the prizes in a coat you haven’t seen since your nan’s funeral.|b You used to like me in the front row.|d You used to bring a cushion to stand on the chair.'),
+ p('locker','n Your phone lights up with a message from a number you can still recite. “Heard you’re back. Get it done, Dan. M.”',q('firstText',
+  o('reply','Ask how he found out.','d Who’s your grass?|m Your dad. Every time I see him he tells me where you’re working. I know an awful lot about lifts.',{m:2}),
+  o('ignore','Leave him on read.','n You type three different answers. Reece knocks on the door before you send one.',{m:-1}))),
+ p('locker','a I’ve watched Albie all year. You know what his best shot is?|d What?|a The one he throws when you’re looking at us. So look at him.'),
+ p('hall','n The announcer needs three attempts at your club’s new name. You can smell chips, floor polish, the old leather of the stool.|u In the red corner, representing the Arches. Danny Mercer!|f Three rounds. The minute you hear the bell, this place is yours as well.'),
+ p('hall',`f ${last?.won?'Good start. He’s coming back with a bit of pride now.':'All right, now we know how quick he is. Two left to turn it.'}|n Your dad hasn’t sat down once. A little pink ticket flutters in his fist.|f Eyes here, Danny.`),
+ p('hall',`n Reece holds a bottle to your mouth. His hand is shaking more than yours.|r ${last?.taken>=3?'He caught you a couple there. You all right?':'I always thought I’d be good in a corner.'}|d You’ve still got the cap on.|n The ten-second warning rattles.`),
+ p('hall',draw?`u ${score}. A draw!|n Albie offers to split his bottle of pop. Dad finds you a pair of paper cups.|b I won the meat hamper. If I’ve got to split that as well, I want the sausages.`:`u ${score}. Your winner, ${won?'in the red corner, Danny Mercer!':'Albie Starr!'}|n ${won?'For one second the whole hall sounds like your dad.':'Albie shakes your hand with both of his. You stay for his photo.'}|b Bet you can’t guess who won the meat hamper.|d If you say Albie I’m walking home.|b Get in the van. And make some room in the freezer.`)
+],
+({flags:g,w,t,won})=>[
+ p('home',`n ${w(3)?'The medal is hanging from the mirror in the downstairs loo.':'Dad has put the programme from the show in a frame. It says FIRST ONE BACK in his bus driver’s handwriting.'}|j Can you do me a Saturday? I’ve got a date with a woman who thinks I work in property.|d You spend a lot of time going up in it.`,q('date',
+  o('shift','Cover the call-outs.','j I’ll lend you my good screwdriver.|d Aw. Trade price on romance.',{j:2}),
+  o('train','Keep the morning for training.','j Right. I’ll take the van on the date. She can put her handbag in the pipe rack.',{j:-2,f:1}))),
+ p('gym','n Dev Singh runs the school boxing sessions. Before he lets you into the ring he makes you guess how many kids are watching through the office door.|d Two.|x Eleven. Low windows. Mind your language.'),
+ p('gym','a Clipboard’s out. That means Frank wants something.|f A local sports writer. Wants to talk about the club. You’ll be polite.|d Have you given up on Reece?|r Standing right here, Frank.'),
+ p('gym','l Leila Hassan. The Borough. Can I record this?|d Long as you don’t record me trying to get that vest off.|l What made you come back?',q('quote',
+  o('fear','“I got tired of being scared.”','l That’s a good line. Are you sure you want me to use it?|d Do us a favour. Use all of it.',{l:2,m:1}),
+  o('hunger','“I want another go at Cole.”','l Does he know?|d He reads the paper, doesn’t he?',{l:1,m:-1,rep:2}))),
+ p('gym','n Outside, somebody tries to park a very expensive car in the gap between two wheelie bins.|r I’ve seen that man knock people out on three continents. He’s having real difficulty with a Vauxhall.'),
+ p('gym',`m ${g.firstText==='reply'?'Still got my number, then.':'You get that message?'}|d Hi, Marc.|n He’s taller. Or he’s learnt to stand up straight. For a second you’re both fifteen and wondering which of you is going to have to ask the bus driver to let you on.`),
+ p('locker','m Dad said you were doing better. Sorry, your dad. Mine still thinks we’re doing athletics.|d I saw the Paris fight.|m Any good?|d Didn’t like the shorts.|m Neither did I. Can’t argue with a bloke who’s put his restaurant on your arse.'),
+ p('gym',`m ${g.cutting==='take'?'Where’s the picture gone?':'They’ve still got that bloody thing up.'}|d You remember what you said in my ear afterwards?|m I remember you wouldn’t look at me.|d Those aren’t the same thing.`,q('memory',
+  o('ask','Ask him to remember.','m I said I’d see you Monday. I went in every Monday for a year expecting you to walk through that door.',{m:2}),
+  o('pass','Change the subject.','d You going to stick around and hold the pads?|m Course. Where’s Frank hide the decent ones?',{m:-1}))),
+ p('gym','n Marcus catches an old leather pad Reece throws at him. White tape over the split thumb. The pull of the velcro is as familiar as the tuning music on your dad’s radio.|a Maurice is ready. Celebrities can wait their turn.'),
+ p('gym',`m ${t.m>0?'Listen, after this, you fancy some food?':'Right. I’ll leave you to it.'}|n He puts an envelope in Frank’s inside pocket. A crest in gold leaf. Frank glances at Asha before he buttons his jacket.`),
+ p('locker',`n ${won?'The lads are making a fuss of you in the doorway.':'You give the last pair of pads back to Asha.'} Frank has left the clipboard on the radiator.|n Inside the envelope are eight guest tickets for a Shaw Sports dinner. Underneath, in pencil on a window cleaner’s invoice, is the next rent demand.|d I thought it said eighty.|a Put your thumb back on the last two noughts.`)
+]
+]

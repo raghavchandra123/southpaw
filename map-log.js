@@ -1,3 +1,4 @@
+import {trainingMap,training} from './equipment.js'
 // Replay collision geometry between camera frames without rerendering a fight.
 // v1 uses aim.js silhouettes. Keep that geometry with its version, and bump
 // the version before changing shapes, IDs or the chest boundary.
@@ -15,6 +16,7 @@ const invalid=()=>{throw new TypeError('Invalid Southpaw contact map')}
 // Copy values at capture time. No mutable scene objects go into the journal.
 export function snapshot(map){
   if(map==null)return null
+  if(map.equipment)return {...map.equipment}
   const {width,t,layers}=map
   if(!Number.isFinite(width)||width<=0||!Number.isFinite(t)||!Array.isArray(layers)||layers.length!==names.length)return null
   const buf=new Uint8Array(maxBytes), data=new DataView(buf.buffer)
@@ -51,6 +53,12 @@ function baseMap(width,t){
 export function restore(saved){
   if(saved==null)return null
   const {v,t,width,radius,layers}=saved
+  if(v===2){
+    const {kind,time,swing,pattern,seq}=saved
+    if(!training.has(kind)||![width,t,time,swing,pattern,seq].every(Number.isFinite)||width<=0||
+      !Number.isSafeInteger(pattern)||pattern<0||!Number.isSafeInteger(seq)||seq<0||time<0)invalid()
+    return trainingMap(width,t,saved)
+  }
   if(v!==1||!Number.isFinite(t)||!Number.isFinite(width)||width<=0||radius!==12||
      typeof layers!=='string'||layers.length>Math.ceil(maxBytes/3)*4)invalid()
   let binary

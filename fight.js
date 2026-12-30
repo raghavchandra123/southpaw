@@ -1,19 +1,32 @@
 import {counterLead,projectedWindow} from './counter-time.js'
-import {snapshot} from './map-log.js'
+import {snapshot} from './map-log.js?v=46'
 import {RingHistory} from './ring-history.js'
-import {Spar,levels} from './spar.js?v=45'
-import {LiveLesson,reasons} from './tutorial.js?v=45'
+import {levels} from './spar.js?v=46'
+import {Bout,rivals} from './rivals.js'
+import {fighters,opponent,drawOpponents} from './fighters.js'
+import {GloveTracker,coverage} from './gloves.js'
+import {Book,lineTag} from './career/book.js'
+import {Director} from './career/director.js'
+import {Score,selection} from './career/sound.js'
+import {card,roundSpec,nextName} from './career/calendar.js'
+import {begin,settle,closeNight,scorecard,ending} from './career/career.js'
+import {showCard} from './career/judging.js'
+import {WorkoutRound,resultFor} from './career/round.js'
+import {LiveLesson,reasons} from './tutorial.js?v=46'
 import {Hands,version} from './current.js'
 import {Shots,toRing} from './strikes.js'
-import {paintRing} from './arena.js'
+import {paintRing} from './arena.js?v=46'
+import {RoundTape} from './career/tape.js'
 import {StreamTime} from './stream-time.js'
 import {PixelReceiver} from './pixel-receiver.js'
-import {MacCamera} from './mac.js'
+import {MacCamera} from './mac.js?v=46'
 import {CornerAudio} from './corner-audio.js'
-import {SessionRecorder} from './browser-record.js'
-import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings} from './browser-fights.js'
+import {Crowd} from './crowd.js'
+import {SessionRecorder} from './browser-record.js?v=46'
+import {FightLog as BrowserFightLog,downloadLast as downloadBrowserLast,setupRecordings,spaceLeft,size} from './browser-fights.js?v=46'
 import {desktopLink} from './pair-desktop.js'
 
+let sessionRecordings
 const hosted=true
 const $=id=>document.getElementById(id)
 const text=(id,s)=>{const e=$(id);if(e.textContent!==String(s))e.textContent=String(s)}
@@ -21,9 +34,9 @@ const cameraName=hosted?'Device camera':'Mac camera'
 if(hosted){
  document.body.dataset.hosted='true'
  $('recordings').hidden=false
- text('privacy','Camera rounds save silent video and tracking in this browser. Manage them in Recordings.')
+ text('privacy','Silent video and tracking save in this browser, including rests and pauses. Manage them in Recordings.')
  text('cameraHelp','The ms reading estimates time from camera capture to drawing when available. Projector delay is extra. Silent camera video and tracking are stored in this browser. Use Recordings to review or download them. Clearing site data removes them.')
- setupRecordings()
+ sessionRecordings=setupRecordings()
 }
 text('mac',cameraName)
 const now=()=>performance.now(), clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
@@ -47,34 +60,118 @@ let keyHeld=new Set(),swings=[]
 const age={hit:-1e6,hurt:-1e6,block:-1e6,punch:-1e6,miss:-1e6,evade:-1e6,covered:-1e6,leftPunch:-1e6,rightPunch:-1e6}
 const line=document.querySelector('#line>div'),hands=[...$('hands').children]
 const fallback=()=>({valid:true,ready:true,guard:[false,false],duck:false,lean:0,events:[]})
-let tutorial=false
-function chooseLesson(on){
- tutorial=on
+const mitts=new GloveTracker(),score=new Score(audio,storage)
+const tape=new RoundTape(),crowd=new Crowd(audio)
+let highlights=[],filming=false
+let tutorial=false,story=false,finalLog=null
+const book=new Book({score,storage,onSelect:()=>{if(mode==='lobby')chooseMode('#story')}})
+const director=new Director(book,{
+ audible:()=>{audio.unlock();if(voice==='mute')setVoice('fx')},
+ chosen:(question,side)=>event({type:'choice',question,side,at:game?.time||0}),
+ ready:fromCorner,
+ after:presentRecap
+})
+const drawNext=drawOpponents()
+let freePick=storage.get('opponent','rook')
+if(freePick!=='shuffle'&&!Object.hasOwn(fighters,freePick))freePick='rook'
+const names=['shuffle','rook','flint','vex','atlas','vale',...Object.keys(fighters).filter(k=>!Object.hasOwn(rivals,k))]
+$('opponent').replaceChildren(...names.map(key=>{
+ const opt=document.createElement('option')
+ opt.value=key
+ opt.textContent=key==='shuffle'?'Surprise me':opponent(key).name
+ return opt
+}))
+$('opponent').value=freePick
+function previewOpponent(){
+ const f=opponent(freePick)
+ text('opponentTip',freePick==='shuffle'?'Different draw every round. Read the hands.':rivals[f.style].style+'   /   '+f.tip)
+}
+$('opponent').onchange=()=>{
+ freePick=$('opponent').value
+ storage.set('opponent',freePick)
+ previewOpponent();bestText()
+}
+previewOpponent()
+function chooseLesson(on,campaign=false){
+ tutorial=on;story=campaign
+ document.body.dataset.story=String(story)
+ $('careerIntro').hidden=!story
+ $('storyMode').setAttribute('aria-pressed',String(story))
+ if(story)book.render()
+ else if(!on)bestText()
+ const blocked=story&&(!book.canPlay||book.closing)
+ $('cameraArea').hidden=blocked
+ $('keys').hidden=blocked||tutorial
+ $('best').hidden=story
+ $('saveAlert').hidden=!story||!$('saveAlert').textContent
+ text('end',story?'Save and leave':on?'End tutorial':'End round')
+ text('restNote',story?'Completed rounds and decisions are saved. Leaving restarts only an unfinished round.':'')
  document.body.dataset.tutorial=String(on)
  $('tutorial').setAttribute('aria-pressed',String(on))
- $('freeMode').setAttribute('aria-pressed',String(!on))
- $('practiceIntro').hidden=!on;$('freeIntro').hidden=on
+ $('freeMode').setAttribute('aria-pressed',String(!on&&!story))
+ $('practiceIntro').hidden=!on;$('freeIntro').hidden=on||story
  $('skip').hidden=!on;$('again').hidden=!on
- text('end',on?'End tutorial':'End round')
  text('rematch',on?'Free sparring →':'Rematch →')
  pairing()
 }
-$('tutorial').onclick=()=>chooseLesson(true)
-$('freeMode').onclick=()=>chooseLesson(false)
+function modeLink(hash){
+ if(globalThis.location?.hash!==hash)try{globalThis.history?.replaceState(null,'',hash)}catch{}
+}
+function chooseMode(hash){
+ if(mode!=='lobby')return
+ error()
+ chooseLesson(hash==='#tutorial',!['#tutorial','#spar','#free'].includes(hash))
+ modeLink(hash)
+}
+$('tutorial').onclick=()=>chooseMode('#tutorial')
+$('freeMode').onclick=()=>chooseMode('#free')
+$('storyMode').onclick=()=>chooseMode('#story')
+addEventListener('hashchange',()=>chooseMode(globalThis.location.hash))
+$('toLobby').onclick=goHome
+$('recapLibrary').onclick=()=>sessionRecordings(book.s.id,book.s.episode)
+function playEnding(){
+ if(!book.done)return
+ audio.unlock();input='keys';setMode('scene');director.ending()
+}
+$('watchEnding').onclick=playEnding
+$('ending').onclick=()=>book.done?playEnding():activate('keys')
+let spaceCheck=0
+async function storageWarning(){
+ const current=++spaceCheck
+ const node=$('storageWarning')
+ node.hidden=true
+ const state=await spaceLeft()
+ if(!state||current!==spaceCheck||mode!=='lobby')return
+ // Compare against a little over an hour of video at the requested
+ // bitrate. Encoder output, tracking data and browser estimates vary.
+ if(state.free<1.1e9){
+  node.hidden=false
+  node.textContent='About '+size(state.free)+' of site storage left. Camera recordings may stop. Back up your career and check Recordings.'
+ }
+}
 function setMode(s){
  $('lesson').hidden=!(tutorial&&s==='play')
+ $('cinema').hidden=s!=='scene'
+ $('roundBar').hidden=!(story&&s==='play')
+ $('recap').hidden=s!=='recap'
+ if(s==='recap')$('recap').scrollTop=0
  $('lessonTarget').hidden=true
- if(s!==mode)historyRing.reset()
+ if(s!==mode){
+  if(mode==='play'&&s!=='over'&&s!=='scene')crowd.stop()
+  if(s==='pause'||s==='lobby')crowd.stop()
+  historyRing.reset()
+  if(mode==='play'&&filming)tape.gap()
+ }
  if(mode!==s&&log.active&&s!=='lobby')journal('transition',{from:mode,to:s})
  $('command').hidden=s!=='countdown';$('pop').hidden=s!=='play'
  mode=s;document.body.dataset.mode=s
  for(const k of ['lobby','summary','cal','hud','pause']){
-  $(k).hidden=!({lobby:['lobby'],summary:['over'],cal:['cal','lost'],hud:['play','countdown','cal','lost','pause'],pause:['play','countdown']})[k].includes(s)
+  $(k).hidden=!({lobby:['lobby'],summary:['over'],cal:['cal','lost'],hud:['play','countdown','cal','lost','pause'],pause:['play','countdown','scene']})[k].includes(s)
  }
- if(s==='lobby'){$('lobby').scrollTop=0;bestText()}
+ if(s==='lobby'){void storageWarning();$('lobby').scrollTop=0;bestText();if(story)chooseLesson(false,true)}
  if(s==='over')$('summary').scrollTop=0
 }
-function bestKey(kind){return [version,kind,$('difficulty').value,$('duration').value].join('.')}
+function bestKey(kind){return [version,kind,$('difficulty').value,$('duration').value,...(freePick==='rook'?[]:[freePick])].join('.')}
 function bestText(){
  const scores=['mac','pixel'].map(k=>[k,+storage.get(bestKey(k),'0')]).filter(a=>a[1])
  text('best',scores.map(([k,n])=>(hosted&&k==='mac'?'camera':k)+' best   '+n.toLocaleString()+' pts').join('  /  '))
@@ -86,10 +183,21 @@ for(const [id,values] of [['difficulty',Object.keys(levels)],['duration',['60','
 }
 function setVoice(v){
  voice=v;audio.setMode(v);storage.set('voice',v)
+ if(v==='mute'){score.silence();score.fade();crowd.stop()}
+ else {
+  if(score.cue)score.set(score.cue)
+  if(mode==='play'&&judging())crowd.start(game.place||'hall')
+ }
  text('sound',v==='fx'?'Effects':'Muted')
 }
 setVoice(voice)
-$('sound').onclick=()=>{audio.unlock();setVoice(voice==='fx'?'mute':'fx');audio.play('click')}
+$('sound').onclick=()=>{
+ audio.unlock();setVoice(voice==='fx'?'mute':'fx');audio.play('click')
+ if(director.active){
+  director.voiceButton()
+  if(voice!=='mute'&&score.read)director.narrate()
+ }
+}
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}}
 document.addEventListener('fullscreenchange',()=>text('full',document.fullscreenElement?'Exit full screen':'Full screen'))
 $('how').onclick=()=>$('help').showModal()
@@ -101,9 +209,13 @@ let lastCameraNotice=0
 let macActive=false,macMessage='',lastPixel=null,pixelAt=-Infinity,auth=false,recProblem='',roundId,saving=false,attempt=0
 const mac=new MacCamera(), styles={left:'straight',right:'straight'},releases=new Map()
 const inputName=()=>input==='keys'?'Keyboard':input==='pixel'?'Pixel':hosted?'Camera':'Mac'
+log.onFailure=()=>{
+ recProblem='Tracking save failed'
+ recording()
+}
 function recording(){
  const rec=$('rec'),stat=macActive?mac.recording:pixelRec?.status||(log.active&&input==='pixel'?'Tracking only':'')
- const bad=recProblem||latest?.recordError||stat==='Error'
+ const bad=recProblem||log.active&&latest?.recordError||stat==='Error'
  rec.hidden=!(bad||macActive||pixelRec||saving||log.active&&input==='pixel')
  rec.classList.toggle('bad',!!bad)
  text('rec',bad?(recProblem||'Video save failed'):saving?'Saving video':stat==='REC'||mac.recording==='REC'?'● REC':stat||'Starting')
@@ -120,9 +232,12 @@ function pairing(){
  if(hosted){
   text('pairTitle',feed?'Pixel connected':linked?'Pixel paired':'Choose your camera')
   text('pairHint',feed?'Step back until your head, hands and waist stay in view.':linked?'Tap Start camera on your Pixel. Keep the phone page open.':'Use this device’s camera or pair your Pixel. Keep your head, hands and waist in view.')
-  text('start',feed?(tutorial?'Train with Pixel':'Fight with Pixel'):linked?'Pair again':'Use Pixel')
+  text('start',feed?(tutorial?'Train with Pixel':story?'Play with Pixel':'Fight with Pixel'):linked?'Pair again':'Use Pixel')
+  text('mac',story?'Device camera':cameraName)
   $('start').disabled=!auth||saving
   $('mac').disabled=saving
+  $('keys').disabled=saving
+  $('ending').disabled=saving&&!book.done
   return
  }
 }
@@ -175,7 +290,7 @@ function syncPixelVideo(){
  if(pixelRec?.roundId===roundId&&pixelRec?.media===media)return
  stopPixelVideo()
  const rec=pixelRec=new SessionRecorder({source:'pixel',streamId:run.info.streamId,roundId,
-  onStatus:state=>{if(state==='Error'&&roundId===rec.roundId)recProblem='Video save failed';recording()}})
+  onStatus:state=>{if(state==='Error')recProblem='Video save failed';recording()}})
  rec.media=media
  rec.start(media)
 }
@@ -245,30 +360,114 @@ async function connect(){
  }
 }
 setInterval(ping,1000);connect()
-function prepare(kind){
+function makeGame(){
+ if(story){
+  const spec=roundSpec(book.s)
+  if(!spec)return null
+  const round=new WorkoutRound(spec)
+  if(spec.kind==='fight'){
+   const points=scorecard(book.s)
+   round.heading=lineTag(book.s,spec)
+   round.scoreLine=showCard(book.s)?points.us+' : '+points.them:'Card hidden'
+  }
+  return round
+ }
+ if(tutorial)return new LiveLesson()
+ const rival=freePick==='shuffle'?drawNext():freePick
+ return new Bout({rival,seconds:+$('duration').value,level:$('difficulty').value})
+}
+function cameraSettings(kind){
+ return {roundId,detector:version,ruleset:'ring-4.6',mapVersion:game.practice?2:1,timing:'alignment-wide',format:tutorial?'tutorial':story?'career':'spar',rival:game.fighter?.id,level:game.level,seed:game.seed,seconds:game.seconds,
+   ...(story?{session:book.s.episode+1,round:book.s.round+1,kind:game.kind,place:game.place,focus:game.spar?.focus||null,plan:game.plan,careerId:book.s.id,rematch:game.opponentMemory,pattern:game.pattern}:{}),source:{input:kind,pipeline:latest?.pipeline,w:latest?.w,h:latest?.h,rate:latest?.rate,lens:latest?.lens}}
+}
+function prepare(kind,keepCamera=false){
+ tape.reset()
+ filming=story&&book.replay
+ if(!keepCamera)highlights=[]
+ if(story){
+  if(!book.canPlay)return
+  if(!keepCamera)book.save(false)
+  if(book.closing){input='keys';game=null;openScene();return}
+ }
+ finalLog=null
+ historyRing.reset()
+ if(!keepCamera)mitts.reset()
  paths.reset();contacts={};reaction={};sampleDelays=[];resolutions=[];pendingHands.clear()
  speedLog=[];latestSpeed={};speedPending.clear();recentShots=[]
  $('recentShots').replaceChildren()
  for(const side of ['left','right'])text(side+'Speed','')
  $('shotSpeed').hidden=true
  $('roundSpeed').hidden=true
- armed=false;input=kind;game=tutorial?new LiveLesson():new Spar({seconds:+$('duration').value,level:$('difficulty').value})
+ armed=false;input=kind;game=makeGame()
+ updateName()
  for(const [id,s] of [['points','0 PTS'],['count','0 LANDED'],['clock',fmtTime(game.end)],['contacts',''],['streak',''],['quick',''],['pop','']])text(id,s)
  for(const id of ['him','health','energy','tire'])$(id).style.width='100%'
- $('framing').hidden=true;records=[];frameGaps=[];performanceFrames=[];latencies=[];lagRing=[];drawTimes=[];callbackTimes=[];lastRendered=null;paintSource=null;flashUntil=0;hand='left';recProblem=''
+ $('framing').hidden=true;records=[];frameGaps=[];performanceFrames=[];latencies=[];lagRing=[];drawTimes=[];callbackTimes=[];lastRendered=null;paintSource=null;flashUntil=0;hand='left';if(!keepCamera)recProblem=''
  for(const k in age)age[k]=-1e6
  oldMedia=0;swings=[];keyHeld.clear();releases.clear()
  $('skeleton').hidden=$('resetGuard').hidden=$('pausedCam').hidden=kind==='keys'
  if(kind!=='keys'){
-  detector.reset();pose=null;lastGood=-1e6;$('backupQr').hidden=true;text('newCode',hosted?'Pair Pixel':'Show QR')
-  setMode('cal')
+  if(!keepCamera){detector.reset();pose=null;lastGood=-1e6}
+  else detector.clear()
+  $('backupQr').hidden=true;text('newCode',hosted?'Pair Pixel':'Show QR')
+  if(!keepCamera)setMode('cal')
   text('phase','Camera setup');text('instruction','Step into view');text('detail','Face the camera with fists near your cheeks. Keep your head and wrists visible.')
   $('fill').style.width=0;$('newCode').hidden=kind==='mac'||feed
   roundId=crypto.randomUUID()
-  const settings={roundId,detector:version,ruleset:'ring-4.5',mapVersion:1,timing:'alignment-wide',format:tutorial?'tutorial':'spar',level:game.level,seed:game.seed,seconds:game.seconds,source:{input:kind,pipeline:latest?.pipeline,w:latest?.w,h:latest?.h,rate:latest?.rate,lens:latest?.lens}}
-  log.start(settings);syncPixelVideo();journal('settings',{settings})
- }else{pose=fallback();countdown()}
+  const settings=cameraSettings(kind)
+  log.start(settings)
+  if(keepCamera&&kind==='mac')mac.nextClip(roundId)
+  syncPixelVideo();journal('settings',{settings})
+  if(keepCamera)enterInterval()
+ }else{pose=fallback();enterInterval()}
  pairing()
+}
+function judging(){return !tutorial&&(!story||game?.judged)}
+function updateName(){
+ $('readTip').hidden=true
+ document.body.dataset.judged=String(judging())
+ text('enemyName',game.practice?game.station.label:game.fighter?.name||'Rook')
+ document.body.dataset.exercise=game.practice?'station':game.kind||'spar'
+}
+function enterInterval(){
+ if(story&&book.s.phase==='scene')openScene()
+ else countdown()
+}
+function openScene(){
+ setMode('scene')
+ director.open(input==='keys',highlights);highlights=[]
+}
+function fromCorner(){
+ if(ending(book.s)){
+  if(finalLog&&log.active)closeLog(finalLog)
+  finalLog=null
+  if(macActive)releaseMac()
+  closeNight(book.s)
+  book.save(false)
+  if(book.done){playEnding();return}
+  presentRecap()
+  return
+ }
+ begin(book.s);book.save(false)
+ game=makeGame()
+ if(input!=='keys'&&log.active){
+  const settings=cameraSettings(input)
+  log.updateSettings(settings)
+  journal('settings',{settings})
+ }
+ updateName()
+ // Keep the saved calibration but don't carry gesturing or a guard reset
+ // from the rest interval into the opening attack.
+ detector.clear();paths.reset();pendingHands.clear()
+ oldMedia=0
+ if(input!=='keys'&&(!feed||!pose?.ready||now()-lastGood>650)){
+  setMode('play');lost()
+ }else countdown()
+}
+function presentRecap(){
+ director.stop();audio.stop();book.recap()
+ setMode('recap')
+ $('recapLibrary').hidden=input==='keys'&&!finalLog&&!log.meta
 }
 function releaseMac(){
  if(!macActive)return
@@ -290,7 +489,7 @@ function preloadPose(){
  }
 }
 async function activate(kind){
- if(tutorial&&kind==='keys')return
+ if(mode!=='lobby'&&mode!=='over'||tutorial&&kind==='keys'||story&&!book.canPlay)return
  error();audio.unlock()
  if(saving)return
  if(kind==='pixel'&&!feed){
@@ -312,6 +511,7 @@ $('start').onclick=()=>activate('pixel');$('mac').onclick=()=>activate('mac');$(
 function repeat(on){
  if(saving)return
  chooseLesson(on)
+ modeLink(on?'#tutorial':'#free')
  if(input==='pixel'&&!feed)goHome()
  return activate(input)
 }
@@ -327,47 +527,75 @@ function goHome(){
  if($('break').open)$('break').close()
  settlePending('exit')
  endSpeeds('exit')
- if(log.active)closeLog({...game.summary(),interrupted:true})
+ if(log.active){
+  const s=finalLog||{...game.summary(),interrupted:true}
+  if(!finalLog)measure(s)
+  closeLog(s)
+ }
+ director.stop();finalLog=null;mitts.reset();filming=false;tape.reset();highlights=[]
+ if(story)book.render()
  releaseMac();audio.stop();keyHeld.clear();game=null;pose=null;armed=false;setMode('lobby');pairing()
 }
-$('stopMac').onclick=()=>{if($('break').open)$('break').close();settlePending('stop');if(game?.time>0){game.finish('retired');handleEvents()}else goHome()}
+$('stopMac').onclick=()=>{if($('break').open)$('break').close();settlePending('stop');if(story){goHome();return}if(game?.time>0){game.finish('retired');handleEvents()}else goHome()}
 $('exitCal').onclick=goHome
 $('newCode').onclick=()=>{
  return socket?.pair()
 }
 function countdown(){
+ if(judging()&&game.place!=='gym')void crowd.prepare()
+ if(story)score.set(selection(book.s,'play'))
  setMode('countdown');mark=now();num=0;keyHeld.clear();swings=[];releases.clear();lastTick=mark
  if(input!=='keys')event({type:'countdown',at:game.time,calibration:detector.base})
 }
 function startPlay(t,recovered=false){
  setMode('play');lastTick=t
+ if(judging())void crowd.start(game.place||'hall')
  if(!recovered)audio.play('bell')
+ if(recovered&&story)score.set(selection(book.s,'play'))
  game.resume()
  event({type:recovered?'trackingResume':'play',at:game.time})
  game.step(0,pose);handleEvents()
 }
-function lost(){
+let recoverAfter=0,manualCount=false
+function reconnect(at){
+ if(mode!=='lost'||document.hidden)return
+ if(manualCount||!game.time||at-recoverAfter>1450)enterInterval()
+ else startPlay(at,true)
+}
+function lost(manual=false){
  if(input==='keys'||!['play','countdown'].includes(mode))return
  settlePending('lost')
  endSpeeds('lost')
- if(game.done)return
- paths.reset();pendingHands.clear();setMode('lost');audio.stop()
+ if(!game||game.done||mode==='scene')return
+ recoverAfter=Math.min(now(),lastFrame,lastGood)
+ manualCount=manual||mode==='countdown'
+ paths.reset();pendingHands.clear();setMode('lost');audio.stop();score.stop()
  text('phase','Time stopped');text('instruction','Step into view');text('detail','Face the camera with your head and shoulders in frame.')
  $('newCode').hidden=feed||input==='mac';$('fill').style.width='0';event({type:'trackingPause',at:game.time})
 }
 function pause(){
+ if(mode==='scene'){
+  if(director.transcribing)return
+  director.pause();audio.stop();setMode('pause')
+  $('resetGuard').hidden=true
+  $('break').showModal()
+  return
+ }
  if(!['play','countdown'].includes(mode))return
  settlePending('pause')
  endSpeeds('pause')
- if(game.done)return
+ if(!game||game.done||mode==='scene')return
+ score.stop()
+ $('resetGuard').hidden=input==='keys'
  paths.reset();pendingHands.clear();setMode('pause');keyHeld.clear();audio.stop();$('break').showModal()
  event({type:'pause',at:game.time})
 }
 function resume(reset=false){
  $('break').close();audio.unlock()
+ if(director.active){setMode('scene');director.resume();return}
  if(input!=='keys'){
   if(reset)detector.reset();else detector.clear()
-  if(reset||!feed||!pose?.ready){setMode('play');lost();return}
+  if(reset||!feed||!pose?.ready||now()-lastGood>650){setMode('play');lost(true);return}
  }
  countdown()
 }
@@ -378,8 +606,11 @@ $('skip').onclick=()=>{
  game.skip();$('break').close();handleEvents()
  if(!game.done)resume()
 }
-$('end').onclick=()=>{$('break').close();game.finish('retired');handleEvents()}
+$('end').onclick=()=>{$('break').close();if(story){goHome();return}game.finish('retired');handleEvents()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+// A navigation may arrive while a camera permission prompt is still
+// outstanding. Invalidate the pending run before the new track resolves.
+window.addEventListener('pagehide',()=>{if(macActive)goHome()})
 // Refinement is optional. A swing already shown in play must still resolve
 // once, using the last valid pose, before tracking, the stream or time stops.
 function settlePending(reason){
@@ -397,7 +628,7 @@ function frame(m,at){
  const changed=m.streamId!==stream||(m.pathId??null)!==previousPath
  if(!changed&&input!=='keys'&&log.active&&oldMedia&&t<=oldMedia)return
  if(changed){settlePending('stream');endSpeeds('stream')}
- if(changed){previousPath=m.pathId??null;stream=m.streamId;paths.reset();pendingHands.clear();detector.reset();oldMedia=0;records=[];lost()}
+ if(changed){mitts.reset();previousPath=m.pathId??null;stream=m.streamId;paths.reset();pendingHands.clear();detector.reset();oldMedia=0;records=[];lost()}
  const prevFrame=lastFrame
  feed=true;latest=m;lastFrame=at
  records.push({at,t});while(records.length>1&&at-records[0].at>2000)records.shift()
@@ -406,19 +637,30 @@ function frame(m,at){
  }
  if(armed&&mode==='lobby'&&!document.hidden&&!$('help').open)prepare('pixel')
  if(input==='keys'||!log.active)return
+ mitts.update(m,at)
  const clockOffset=input==='mac'?0:offset
  const f={...m,audit:true,callbackMs:m.t,t,at,clockOffset,gameMs:game.time,mode,step:game.serial}
  const gap=oldMedia?t-oldMedia:0;oldMedia=t
  const localCapture=Number.isFinite(m.macCaptureMs)?m.macCaptureMs:Number.isFinite(m.captureMs)&&clockOffset!==null?m.captureMs-clockOffset:null
  const lag=localCapture===null?null:at-localCapture
  const nextPose=detector.update(f)
+ if(nextPose.ready)nextPose.coverage=coverage(mitts.read(at),nextPose.guard)
+ if(director.active){
+  pose=nextPose
+  if(pose.ready)lastGood=at
+  const stats={lagMs:lag,detectorMs:now()-at,gapMs:gap,fps:liveFps,clockOffset,phase:mode}
+  log.frame({...f,stats,live:false,skipped:mode},pose)
+  journal('frame',{packet:m,pose,stats,live:false,skipped:mode},at)
+  if(mode==='scene')director.observe(m,at)
+  return
+ }
  const interrupted=gap>425||at-prevFrame>=500
  const bell=game.remaining<=clamp(gap,0,180)
  if(!nextPose.ready||interrupted||bell){
   const reason=!nextPose.ready?'unready':interrupted?'gap':'bell'
   settlePending(reason)
   endSpeeds(reason)
-  if(game.done)return
+  if(!game||game.done||mode==='scene')return
  }
  pose=nextPose
  const live=mode==='play'&&pose.ready&&!interrupted&&!bell
@@ -450,15 +692,15 @@ function frame(m,at){
   text('detail',pose.framing||'Face the camera. Keep your head, elbows and wrists in view.')
   $('fill').style.width=(pose.progress||0)*100+'%'
   if(pose.ready&&!document.hidden){
-   if(mode==='lost'&&game.time>0){startPlay(at,true)}
-   else countdown()
+   if(mode==='lost')reconnect(at)
+   else enterInterval()
   }
   return
  }
  if(mode!=='play')return
  if(gap>700||gap<0||at-prevFrame>850||at-lastGood>800){
-  lost()
-  if(pose.ready&&!document.hidden){startPlay(at,true)}
+  lost(gap>1450||at-prevFrame>1450)
+  if(pose.ready&&!document.hidden)reconnect(at)
   return
  }
  if(lag>0&&lag<1000)latencies.push(lag)
@@ -611,10 +853,10 @@ function replyTiming(e,d){
 function shotReceipt(e,d){
  const miss=e.type==='miss',block=e.type==='blocked'
  const zone=miss?'':block?(e.contact?.zone||'guard'):e.zone
- const cause=miss?null:strokeCause(e)
+ const cause=miss?null:d?.weakReasons?.includes('shortSeries')?'Short flurry':strokeCause(e)
  const timing=replyTiming(e,d)
  const direction=miss?e.contact?.missDirection:null
- const flags=[e.counter&&'Counter',e.guardBreak&&'Break',e.braced&&'Braced',timing].filter(Boolean)
+ const flags=[e.counter&&!e.braced&&!e.weak&&'Counter',e.guardBreak&&'Break',e.braced&&'Braced',timing].filter(Boolean)
  const status=miss?'Miss':block?'Blocked':flags.length?flags.join(' '):e.weak?'Touch':'Hit'
  const points=e.delta??0
  let info=block||miss?status:[...flags,zone].join(' ')
@@ -622,13 +864,14 @@ function shotReceipt(e,d){
  // The compact strip has room for one qualifier. The round detail
  // retains contact strength even on a block, counter, or braced hit.
  if(cause&&!e.weak&&!block&&!flags.length)info+=' · '+cause
- const result=miss?direction||'':e.weak?cause||'0':points>0?'+'+points:'0'
- return {status,zone,cause,direction,timing,points,braceReason:e.braceReason??null,damage:e.damage??0,
+ const marks=d?.judged??null
+ const result=miss?direction||'':e.weak?cause||'0':judging()&&marks!=null?'+'+marks:points>0?'+'+points:'0'
+ return {status,zone,cause,direction,timing,points,marks,braceReason:e.braceReason??null,damage:e.damage??0,
   target:d?.target??null,weak:!!e.weak,weakReasons:d?.weakReasons??[],info,result}
 }
 function receiptText(r){
  const details=[r.status,r.zone,r.direction,r.cause,reasons[r.braceReason]?.[0]].filter(Boolean).join(' ')
- return details+' · '+r.points+' pts · '+(r.damage>0?r.damage+' damage':'no damage')
+ return details+(r.marks==null?'':' · '+r.marks+' marks')+' · '+r.points+' pts · '+(r.damage>0?r.damage+' damage':'no damage')
 }
 // An incoming hit may replace the central message in the same frame.
 // Keep the four most recent hand, outcome and point labels independently.
@@ -652,10 +895,12 @@ function rememberShot(e,t,d){
  return outcome
 }
 function handleEvents(){
- const decisions=new Map()
- for(const e of game.drain()){
+ const decisions=new Map(),source=game
+ for(const e of source.drain()){
   const t=now()
   event(e)
+  if(filming)tape.record(e,t)
+  if(crowd.size)crowd.react(e)
   if(e.type==='punch'){
    decisions.set(e.number,e.decision)
    if(input!=='keys')queueSpeed(e,t)
@@ -682,7 +927,8 @@ function handleEvents(){
    age.hit=Math.max(age[e.hand+'Punch'],t-38)
    if(!e.weak){audio.play(e.counter?'counter':'hit');fxGlow('#ffcd573c')}
    const note=e.weak?receipt.cause:receipt.status==='Hit'?'':receipt.status
-   transient((note?note+' · ':'')+e.zone+'\n'+(e.weak?'No damage':'+'+e.delta),e.weak?'#d1dfef':'var(--gold)',620)
+   const value=judging()?receipt.marks?'+'+receipt.marks+(receipt.marks===1?' mark':' marks'):'0 marks':'+'+e.delta+' pts'
+   transient((note?note+' · ':'')+e.zone+'\n'+(e.weak?'No damage':value),e.weak?'#d1dfef':'var(--gold)',620)
    if(game.combo&&game.combo%5===0)audio.play('streak')
   }
   if(e.type==='blocked'){
@@ -696,49 +942,44 @@ function handleEvents(){
   if(e.type==='block'||e.type==='dodge'){
    historyRing.defended(e)
    age[e.type==='block'?'block':'evade']=t;audio.play(e.type);fxGlow('#62f7e634')
-   transient((e.type==='block'?'You blocked':e.slip?'Slipped!':'Dodged')+'\n+'+e.delta,'var(--ice)')
+   transient((e.type==='block'?'You blocked':e.slip?'Slipped!':'Dodged')+'\n'+(judging()?'Counter open':'+'+e.delta+' pts'),'var(--ice)')
   }
-  if(e.type==='hurt'){age.hurt=t;audio.play('hurt');fxGlow('#ff341a88');transient('Hit!','#ff6842')}
+  if(e.type==='read'&&t-(game.lastAlert??-Infinity)>7000){
+   game.lastAlert=t
+   text('readTip','He’s reading the pattern. Change your timing.')
+   $('readTip').hidden=false
+  }
+  if(e.type==='hurt'){
+   age.hurt=t;audio.play('hurt');fxGlow('#ff341a88')
+   const name=e.kind==='uppercut'?'Uppercut':e.kind==='body'?'Body shot':'Hit!'
+   transient(name+(judging()?'\n+'+e.decision.judged+' against':''),'#ff6842')
+   if(e.kind==='uppercut'&&!game.sawUpper){
+    game.sawUpper=true;game.lastAlert=t
+    text('readTip',input==='keys'?'Purple uppercut · slip with Q or E':'Purple uppercut · slip sideways or close the guard')
+    $('readTip').hidden=false
+   }
+  }
+  if(e.type==='knockdown'){
+   transient(e.for?'Knockdown!':'Down · Reset',e.for?'var(--gold)':'var(--hot)',1300)
+   audio.play(e.for?'streak':'hurt')
+  }
+  if(e.type==='training'&&!e.credited){
+   if(e.kind==='pair')transient('Other pad\n'+(e.hand==='left'?'Right hand':'Left hand'),'var(--ice)',620)
+   if(e.kind==='ladder')transient('New height','var(--ice)',680)
+  }
+  if(e.type==='training'&&e.credited){
+   const made=e.value===e.goal
+   if(made)audio.play('win')
+   if(made||['pair','ladder'].includes(e.kind))transient(made?'Target made!':e.value+' / '+e.goal,'var(--ice)',made?980:600)
+  }
   if(e.type==='lessonPass')audio.play('streak')
-  if(e.type==='end')finish()
+  if(e.type==='end'){finish();return}
  }
  // Drain untimed attempts after the paired hit, miss or block supplied
  // the outcome. This keeps one timing record per camera punch.
  for(const [number,r] of speedPending)if(r.immediate)recordSpeed({number,hand:r.hand,style:r.style,estimatedOutMs:null})
 }
-function finish(){
- endSpeeds()
- const s=game.summary(),camera=input!=='keys',ended=s.reason==='retired'
- const key=bestKey(input),best=Number(storage.get(key,'0'))
- if(!tutorial&&!ended&&s.score>best)storage.set(key,s.score)
- setMode('over');audio.stop();if(!ended)audio.play(tutorial?(s.reason==='complete'?'win':'bell'):s.won?'win':'lose')
- text('outcome',inputName()+'  /  '+s.level+'  /  '+(s.reason==='knockout'?'Knockout':s.reason==='stopped'?'Stopped':ended?'Retired':'Decision'))
- text('verdict',ended?'Time out':s.won?'You win':'Rook wins')
- text('finalPoints',s.score.toLocaleString()+' pts'+(!ended&&s.score>best?'   /   Personal best':''))
- if(tutorial){
-  text('outcome',inputName()+'  /  Live tutorial')
-  text('verdict',s.reason==='complete'?'Ready to spar':'Practice ended')
-  text('finalPoints',s.lesson.passed.length+' of '+s.lesson.total+' steps completed')
- }
- const clean=s.cleanHits-s.bracedHits
- const rows=[['Thrown',s.thrown],['Landed',s.landed],['Misses',s.missed],['Head',s.headHits],['Chest',s.torsoHits],['Body',s.bodyHits],['Clean',clean],['Light',s.lightHits],['Blocked by Rook',s.blocked],['Defended',s.defended+' / '+s.attacks],['Counters',s.counters],['Braced',s.bracedHits],['Best combo',s.comboBest]]
- if(camera)rows.push(['Peak in 5s',s.peakFive],['Clean / min',game.time>=15000?Math.round(60000*clean/game.time):'N/A'],['Tired',s.fatigueShots])
- $('stats').replaceChildren(...rows.map(([label,value])=>{const d=document.createElement('div'),b=document.createElement('b');b.textContent=value;d.append(b,label);return d}))
- const low=s.lesson?.guardNotes?.at(-1)
- const common=s.clean.filter(e=>e.braced).reduce((n,e)=>{n[e.braceReason]=(n[e.braceReason]||0)+1;return n},{})
- const main=Object.keys(common).sort((a,b)=>common[b]-common[a])[0]
- const tip=s.missed>Math.max(2,s.thrown*.34)?'Your shots missed Rook. Check the miss direction and aim for an opening.':
- s.fatigueShots>s.thrown*.19?'You ran low on stamina. Try shorter bursts with your guard up between them.':
- s.lightHits>s.landed*.35?'Light touches do no damage. Let each punch extend and bring the hand back to guard.':
- s.blocked>s.thrown*.4?'Rook read your rhythm. Vary which hand starts your combinations.':
- s.bracedHits>=3&&s.bracedHits>=.2*s.landed?'Rook braced on '+s.bracedHits+' hits. '+reasons[main][0]+'. '+reasons[main][1]:
- s.hitsTaken>s.defended?'Keep your free hand by your cheek. A slip or block sets up a stronger counter.':
- s.counters?'Your counters did extra damage. Keep mixing defense into your combinations.':'Catch Rook just after a block or slip for extra damage.'
- text('coach',tutorial?(low?'On shot #'+low.number+' your '+low.hand+' hand was low. Keep it by your cheek when the other hand punches.':s.reason==='complete'?'A brace reduces damage. Change levels or counter right after a block or slip. In free sparring, you choose every shot.':
-  'Completed '+(s.lesson.passed.join(', ')||'no steps yet')+'. Repeat the tutorial or go straight to sparring.'):tip)
- $('export').hidden=!camera
- $('review').hidden=!hosted||!camera
- if(camera){
+function measure(s){
   const perf={medianSampleWaitMs:med(sampleDelays),medianCaptureToDecisionMs:med(resolutions),p95CaptureToDecisionMs:p95(resolutions),modelFrames:frameGaps.length,trackedFps:frameGaps.length?Math.round(frameGaps.length*1000/frameGaps.reduce((a,b)=>a+b,0)):0,medianCaptureToMacMs:med(latencies),p95CaptureToMacMs:p95(latencies),medianCallbackToMacMs:med(callbackTimes),medianCaptureToDrawMs:med(drawTimes),p95CaptureToDrawMs:p95(drawTimes),sampledDraws:drawTimes.length}
   perf.stages={}
   for(const pipe of new Set(performanceFrames.map(x=>x.pipeline))){
@@ -756,6 +997,52 @@ function finish(){
   perf.shotTiming={timed:n,attempts:s.thrown,medianOutMs:med(timed.map(x=>x.estimatedOutMs))}
   $('roundSpeed').hidden=!s.thrown
   text('speedSummary','Extension · Left '+byHand('left')+' / Right '+byHand('right')+' · '+n+' of '+s.thrown+' timed')
+  s.performance=perf
+}
+function finish(){
+ endSpeeds()
+ const s=game.summary(),camera=input!=='keys',ended=s.reason==='retired'
+ crowd.stop(!ended&&judging()&&(!story||book.s.round+1===card(book.s).total))
+ const key=bestKey(input),best=Number(storage.get(key,'0'))
+ if(!tutorial&&!story&&!ended&&s.score>best)storage.set(key,s.score)
+ audio.stop()
+ if(story){
+  if(ended){goHome();return}
+  audio.play('bell')
+ }else{
+ setMode('over');if(!ended)audio.play(tutorial?(s.reason==='complete'?'win':'bell'):s.won?'win':'lose')
+ const opponentName=game.fighter?.name||'Rook'
+ text('outcome',inputName()+'  /  '+s.level+'  /  '+(s.reason==='knockout'?'Knockout':s.reason==='stopped'?'Stopped':ended?'Retired':'Decision'))
+ text('verdict',ended?'Time out':s.won?'You win':opponentName+' wins')
+ text('finalPoints',(s.card?'Marks '+s.card.you+' to '+s.card.them+(s.reason==='bell'?(s.card.clean<s.card.needed?'  ·  Clean '+s.card.clean+' of '+s.card.needed:s.card.you===s.card.them?'  ·  Damage tiebreak':''):'')+'   /   ':'')+s.score.toLocaleString()+' pts'+(!ended&&s.score>best?'   /   Personal best':''))
+ if(tutorial){
+  text('outcome',inputName()+'  /  Live tutorial')
+  text('verdict',s.reason==='complete'?'Ready to spar':'Practice ended')
+  text('finalPoints',s.lesson.passed.length+' of '+s.lesson.total+' steps completed')
+ }
+ const clean=s.cleanHits-s.bracedHits
+ const rows=[['Thrown',s.thrown],['Landed',s.landed],['Misses',s.missed],['Head',s.headHits],['Chest',s.torsoHits],['Body',s.bodyHits],['Clean',clean],['Light',s.lightHits],['Blocked by '+opponentName,s.blocked],['Defended',s.defended+' / '+s.attacks],['Clean counters',s.cleanCounters],['Braced',s.bracedHits],['Best combo',s.comboBest]]
+ if(camera)rows.push(['Peak in 5s',s.peakFive],['Clean / min',game.time>=15000?Math.round(60000*clean/game.time):'N/A'],['Tired',s.fatigueShots])
+ $('stats').replaceChildren(...rows.map(([label,value])=>{const d=document.createElement('div'),b=document.createElement('b');b.textContent=value;d.append(b,label);return d}))
+ const low=s.lesson?.guardNotes?.at(-1)
+ const common=s.clean.filter(e=>e.braced).reduce((n,e)=>{n[e.braceReason]=(n[e.braceReason]||0)+1;return n},{})
+ const main=Object.keys(common).sort((a,b)=>common[b]-common[a])[0]
+ const tip=s.mistakes?.Uppercut>=2?'Violet gloves rise into an uppercut. Slip sideways or bring both hands together in front of your cheeks.':s.reason==='bell'&&s.card&&s.card.clean<s.card.needed?'You needed '+s.card.needed+' clean hits for a decision. You landed '+s.card.clean+'. Aim between the gloves and vary the rhythm.':
+ s.missed>Math.max(2,s.thrown*.34)?'Your shots missed '+opponentName+'. Check the miss direction and aim for an opening.':
+ s.fatigueShots>s.thrown*.19?'You ran low on stamina. Try shorter bursts with your guard up between them.':
+ s.lightHits>s.landed*.35?'Light touches do no damage. Let each punch extend and bring the hand back to guard.':
+ s.blocked>s.thrown*.4?opponentName+' read your rhythm. Vary which hand starts your combinations.':
+ s.bracedHits>=3&&s.bracedHits>=.2*s.landed?opponentName+' braced on '+s.bracedHits+' hits. '+reasons[main][0]+'. '+reasons[main][1]:
+ s.hitsTaken>s.defended?'Keep your free hand by your cheek. A slip or block sets up a stronger counter.':
+ s.cleanCounters?'Your counters did extra damage. Keep mixing defense into your combinations.':'Catch '+opponentName+' just after a block or slip for extra damage.'
+ text('coach',tutorial?(low?'On shot #'+low.number+' your '+low.hand+' hand was low. Keep it by your cheek when the other hand punches.':s.reason==='complete'?'A brace reduces damage. Change levels or counter right after a block or slip. In free sparring, you choose every shot.':
+  'Completed '+(s.lesson.passed.join(', ')||'no steps yet')+'. Repeat the tutorial or go straight to sparring.'):tip)
+ $('export').hidden=!camera
+ $('review').hidden=!hosted||!camera
+ }
+ if(camera){
+  measure(s)
+  if(!story){
   const list=$('speedList')
   const notes=speedLog.slice().sort((a,b)=>a.number-b.number).map(x=>{
    const d=document.createElement('div')
@@ -763,10 +1050,24 @@ function finish(){
    return d
   })
   list.replaceChildren(...notes)
-  closeLog({...s,performance:perf})
+  closeLog(s)
   text('saved',log.status()+' · '+endNote)
   if(input==='mac')releaseMac()
+  }
  }else text('saved','Keyboard preview. No camera measurements saved.')
+ if(story){
+  settle(book.s,resultFor(s,game.time))
+  book.save(false)
+  if(ending(book.s)){
+   // Keep the last camera window until a closing choice has been made.
+   finalLog=s
+   openScene()
+  }else{
+   if(log.active)closeLog(s)
+   if(filming)highlights=tape.finish(speedLog,game.judged?'fight':game.kind)
+   prepare(input,true)
+  }
+ }
 }
 function keyMotion(key,t){
  const hand=key==='a'?'left':'right'
@@ -777,17 +1078,24 @@ function keyStep(t){
  for(const [hand,when] of releases)if(t>=when){
   swings.push({type:'recover',hand,outMs:125,returnMs:175});releases.delete(hand)
  }
- const up=keyHeld.has('w');pose={...fallback(),guard:[up,up],duck:keyHeld.has('s')}
+ const up=keyHeld.has('w')
+ pose={...fallback(),guard:[up,up],duck:keyHeld.has('s'),lean:+keyHeld.has('e')-keyHeld.has('q'),
+  coverage:{tight:up&&keyHeld.has('x'),low:[false,false]}}
  game.step(clamp(t-lastTick,0,100),pose,swings.splice(0).map(place));handleEvents();lastTick=t
 }
 const keyMap=e=>({ArrowLeft:'a',ArrowRight:'d',ArrowUp:'w',ArrowDown:'s'})[e.key]||e.key.toLowerCase()
 addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey||$('help').open||e.target.tagName==='SELECT'||(hosted&&document.querySelector('dialog[open]:not(#break)')))return
  const k=keyMap(e)
- if(e.repeat)return
+ if((k==='enter'||k===' ')&&e.target.closest?.('button,summary,a,input')){
+  if(e.repeat)e.preventDefault()
+  return
+ }
+ if(e.repeat){if(k===' ')e.preventDefault();return}
  if(k==='f')$('full').click()
- if(k===' '&&['play','countdown','pause'].includes(mode)){e.preventDefault();mode==='pause'?resume():pause();return}
- if(mode!=='play'||input!=='keys'||!['a','d','w','s','shift','c'].includes(k))return
+ if(mode==='scene'&&director.key(e.key.toLowerCase())){e.preventDefault();return}
+ if(k===' '&&['play','countdown','pause','scene'].includes(mode)){e.preventDefault();mode==='pause'?resume():pause();return}
+ if(mode!=='play'||input!=='keys'||!['a','d','w','s','shift','c','q','e','x'].includes(k))return
  e.preventDefault();keyHeld.add(k);if(k==='a'||k==='d')keyMotion(k,now())
 })
 addEventListener('keyup',e=>keyHeld.delete(keyMap(e)))
@@ -796,16 +1104,37 @@ function command(t){
  if(mode==='countdown'){
   const n=clamp(Math.ceil((mark+3000-t)/1000),1,3)
   if(n!==num){num=n;audio.play('count')}
-  text('word',n);text('eyebrow',tutorial?'Tutorial starts in':'Round starts in')
-  text('hint',tutorial?'Follow the live cues · Pause to skip a step':input==='keys'?'A / D punch · Shift body · C chest · S duck · W guard':'Free sparring')
+  text('word',n);text('eyebrow',tutorial?'Tutorial starts in':story?(game.kind==='fight'?game.fighter.name:game.station.label)+'    /    '+(book.s.round+1)+' of '+card(book.s).total:'Round starts in')
+  text('hint',tutorial?'Follow the live cues · Pause to skip a step':input==='keys'?'A / D punch · Shift body · C chest · S duck · W guard':story?game.station.goal:game.fighter.tip)
   line.style.width=(1-(t-mark)%1000/1000)*100+'%'
  }
- text('points',game.score.toLocaleString()+' PTS');text('count',game.landed+' LANDED');text('clock',fmtTime(game.remaining))
+ const judged=judging()
+ if(!$('readTip').hidden&&t-game.lastAlert>2500)$('readTip').hidden=true
+ const minimum=judged&&game.card.clean<game.card.needed
+ text('points',judged?(minimum?game.card.clean+'/'+game.card.needed+' CLEAN  ·  ':'')+game.card.you+' MARKS':game.score.toLocaleString()+' PTS')
+ text('count',judged?game.card.them+' MARKS':game.landed+' LANDED')
+ text('clock',fmtTime(game.remaining))
+ if(story&&mode==='play'){
+  const s=book.s,fight=game.kind==='fight',task=game.task
+  text('roundIndex','R'+(s.round+1)+' / '+card(s).total)
+  text('roundAim',fight?game.heading:game.station.label)
+  if(fight){
+   const net=game.dropsFor-game.dropsAgainst
+   text('roundValue',game.scoreLine+(net?'  /  KD '+(net>0?'+':'')+net:''))
+  }else{
+   text('roundValue',game.judged?'Win the round':task.needMoves?
+     task.value+'/'+task.goal+' def  ·  '+task.moves+'/'+task.needMoves+' evade':task.value+' / '+task.goal+' '+task.label)
+   if(game.practice){
+    $('him').style.width=clamp(task.value/task.goal,0,1)*100+'%'
+    text('count',task.value+' / '+task.goal)
+   }
+  }
+ }
  text('streak',game.combo>=2?'×'+game.combo+' combo':'')
  if(input!=='keys'&&game.time-game.lastThrow>=5000)text('quick','')
  else if(input!=='keys'&&game.time-game.lastThrow>1100)text('quick',game.rates.filter(t=>game.time-t<5000).length+' in 5s')
- text('contacts',game.thrown+' THROWN\n'+game.blocked+' BLOCKED\n'+game.missed+' MISSED')
- $('him').style.width=game.hp/game.maxhp*100+'%';$('health').style.width=game.lives/game.maxLives*100+'%'
+ text('contacts',(judged?game.score.toLocaleString()+' PTS · '+game.landed+' LANDED\n':'')+game.thrown+' THROWN\n'+game.blocked+' BLOCKED\n'+game.missed+' MISSED')
+ if(!game.practice)$('him').style.width=game.hp/game.maxhp*100+'%';$('health').style.width=game.lives/game.maxLives*100+'%'
  $('energy').style.width=game.stamina+'%';$('energy').style.background=game.stamina<24?'var(--hot)':'var(--gold)'
  $('tire').style.width=game.opponentStamina+'%'
 }
@@ -827,7 +1156,13 @@ function showLesson(map){
 }
 function showPose(){
  const keys=input==='keys'
- hands.forEach((el,i)=>el.classList.toggle('up',!!pose?.guard?.[i]))
+ const gloves=mitts.read(now())
+ hands.forEach((el,i)=>{
+  const hand=gloves[i]
+  el.classList.toggle('up',!!pose?.guard?.[i])
+  const desc=pose?.coverage?.tight?' Tight':pose?.coverage?.low?.[i]?' Ribs':keys?'':!hand?' ?':hand.y<-.17?' High':hand.y<.37?' Face':hand.y<1.07?' Chest':' Low'
+  el.textContent=(i?'R':'L')+desc
+ })
  text('info',keys?'KEYBOARD':!feed?'Camera off':pose?.framing||liveFps+' fps'+(lagRing.length>=4?' · ~'+Math.round(med(lagRing))+' ms':''))
  if(keys)return
  const ctx=$('skeleton').getContext('2d'),p=latest?.p
@@ -839,10 +1174,31 @@ function showPose(){
   if(!p[a]||!p[b]||p[a][3]<.45||p[b][3]<.45)continue
   ctx.beginPath();ctx.moveTo(X(a),Y(a));ctx.lineTo(X(b),Y(b));ctx.stroke()
  }
+ const w=(mitts.width||0)*scale
+ for(const [i,path] of mitts.trails.entries()){
+  ctx.lineWidth=4;ctx.strokeStyle=i===0?'#86efe9cc':'#ffcc68d1'
+  ctx.beginPath()
+  for(const a of path)if(now()-a.at<162)ctx.lineTo(120+a.x*w,50+a.y*w)
+  ctx.stroke()
+ }
  for(const i of [0,15,16]){
-  if(!p[i])continue
+  if(!p[i]||i>0&&!gloves[i-15])continue
   ctx.fillStyle=i===0?'#ffedd8':pose?.guard[i-15]?'#79ffec':'#ff6b3d'
-  ctx.beginPath();ctx.arc(X(i),Y(i),i===0?15:12,0,Math.PI*2);ctx.fill()
+  const g=gloves[i-15]
+  const dx=g?120+g.x*w:X(i),dy=g?50+g.y*w:Y(i)
+  const x=clamp(dx,16,224),y=clamp(dy,16,164)
+  if(dx!==x||dy!==y){
+   ctx.save()
+   ctx.translate(x,y)
+   ctx.rotate(Math.atan2(dy-y,dx-x))
+   ctx.beginPath();ctx.moveTo(8,-7);ctx.lineTo(16,0);ctx.lineTo(8,7);ctx.closePath();ctx.fill()
+   ctx.restore()
+  }
+  ctx.beginPath();ctx.arc(x,y,i===0?15:12,0,Math.PI*2);ctx.fill()
+  if(g){
+   ctx.fillStyle='#06101c';ctx.textAlign='center';ctx.font='bold 16px sans-serif'
+   ctx.fillText(i===15?'L':'R',x,y+6)
+  }
  }
 }
 let posePaint=-1e5,storePaint=0,lastRendered=null,frameAt=0,frameOffset=null,lagRing=[],drawTimes=[],callbackTimes=[],paintSource=null
@@ -864,6 +1220,8 @@ function draw(t){
   $('newCode').hidden=input==='mac'
  }
  $('rematch').disabled=$('again').disabled=saving
+ if(mode==='scene'){director.tick(t);return}
+ if(story&&(mode==='recap'||mode==='lobby'||mode==='pause'&&director.active))return
  if(mode==='countdown'&&t-mark>=3000)startPlay(t)
  if(mode==='play'&&input==='keys')keyStep(t)
  if((mode==='play'||mode==='countdown'))command(t)
@@ -874,9 +1232,16 @@ function draw(t){
  if(t-lastPaint<(idle?32:12)&&!(mode==='play'&&paintSource&&paintSource!==lastRendered))return
  const state={t,mode:mode==='play'?'play':mode==='over'?'over':mode==='lobby'?'lobby':mode==='pause'?'pause':'countdown',
  action:mode==='play'?game.action:'rest',progress:mode==='play'?game.progress:0,hand,guard:pose?.guard||[true,true],duck:!!pose?.duck,lean:pose?.lean||0,ko:game?.reason==='knockout',hp:game?game.hp/game.maxhp:1}
- if(game)Object.assign(state,{leftStyle:styles.left,rightStyle:styles.right,attackHand:game.attackHand,attackKind:game.attackKind,phase:game.phase,pressure:game.pressure,opponentGuard:game.opponentGuard,opponentStamina:game.opponentStamina})
+ state.vest=story&&game&&(game.kind!=='fight'||book.s.episode<8)
+ state.place=game?.place||(tutorial?'gym':'hall')
+ state.fighter=game?.fighter?.id||(tutorial?'rook':freePick)
+ state.gloves=input==='keys'?null:mitts.read(t)
+ state.ownKit=book.s.kit
+ if(game)Object.assign(state,{equipment:game.equipment,stepX:game.stepX,slipX:game.slipX,leftStyle:styles.left,rightStyle:styles.right,attackHand:game.attackHand,attackKind:game.attackKind,phase:game.phase,pressure:game.pressure,opponentGuard:game.opponentGuard,opponentStamina:game.opponentStamina})
  for(const k of Object.keys(age))state[k]=Math.max(0,t-age[k])
- targets=paintRing($('ring'),{...state,contacts,...reaction});lastPaint=t
+ const painted={...state,contacts,...reaction}
+ targets=paintRing($('ring'),painted);lastPaint=t
+ if(filming&&mode==='play')tape.frame($('ring'),painted)
  if(tutorial&&mode==='play')showLesson(targets)
  const drawAt=now()
  if(mode==='play'&&input!=='keys')historyRing.paint(targets,drawAt,state.opponentGuard,game)
@@ -893,5 +1258,6 @@ function draw(t){
  }
 }
 setMode('lobby')
-chooseLesson(globalThis.location?.hash==='#tutorial')
+const initialMode=globalThis.location?.hash
+chooseLesson(initialMode==='#tutorial',!['#tutorial','#spar','#free'].includes(initialMode))
 requestAnimationFrame(draw)
