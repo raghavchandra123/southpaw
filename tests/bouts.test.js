@@ -130,7 +130,7 @@ test('a clean contact scores more than light taps, empty guard, blocks, predicta
   }
  }
  const r=bout()
- r.card={you:18,them:8,clean:9,needed:3}
+ r.card={you:18,them:8,clean:9,worked:9,needed:8}
  r.finish('bell')
  assert(r.summary().won)
 })
@@ -149,16 +149,15 @@ test('knockdowns reset the workout, but a knockout in free sparring ends the fig
 test('camp drills count distinct contacts, misses and height changes while equipment remains passive',()=>{
  const r=bout('pair')
  const tap=(hand,id,dt=300)=>tick(r,dt,shell,[pad(hand,id)])
- tap('left',0);tap('right',0)
+ tap('left',0)
+ tap('left',0)
  assert.equal(r.achieved,0)
  tap('right',1)
- assert.equal(r.achieved,0)
- tap('left',0)
  assert.equal(r.achieved,1)
- tap('left',1);tap('right',0,1100)
+ tap('left',1);tap('right',0,2100)
  assert.equal(r.achieved,1)
  tick(r,50,shell,[punch('left',2,.1)])
- assert.equal(r.previous,null)
+ assert.equal(r.achieved,1)
  tick(r,r.end-r.time)
  assert(r.done)
  assert.equal(r.attacks,0)
@@ -167,6 +166,8 @@ test('camp drills count distinct contacts, misses and height changes while equip
   tick(l,470,shell,[pad(i%2?'left':'right',0,zone)])
  }
  assert.equal(l.achieved,3)
+ tick(l,470,shell,[pad('left',1,'head')])
+ assert.equal(l.achieved,4)
  const b=bout('bag')
  tick(b,10,shell,[pad('left',0)])
  assert.equal(b.achieved,1)
@@ -176,14 +177,15 @@ test('camp drills count distinct contacts, misses and height changes while equip
  tick(b,12000)
  assert(Math.abs(b.pendulum)<.01)
 })
-test('a sparring target never awards a missed, blocked or unearned combination',()=>{
+test('a sparring target never awards a missed or unseen combination',()=>{
  const count=new SparWork('double')
- const shot={hand:'left',zone:'head',at:250}
- for(const key of ['weak','blocked','braced','missed']){
-  count.apply('punch',shot)
-  count.apply('punch',{...shot,at:680,[key]:true})
+ const decision={counted:true,guard:[false,false]}
+ const shot={hand:'left',zone:'head',at:250,aim:{x:0,y:.1},decision}
+ for(const bad of [{missed:true},{decision:{...decision,counted:false}}]){
+  const g=new SparWork('double')
+  g.apply('punch',shot);g.apply('punch',{...shot,at:680,...bad})
+  assert.equal(g.value,0)
  }
- assert.equal(count.value,0)
  count.apply('punch',shot)
  count.apply('punch',{...shot,at:680,hand:'right',zone:'body'})
  assert.equal(count.value,1)
@@ -213,7 +215,7 @@ test('the saved contact map replays every bag and mitt location, even on narrow 
    const map=trainingMap(width,1011,{kind,time,swing:72,seq:9,pattern:7})
    const saved=JSON.parse(JSON.stringify(snapshot(map)))
    const replay=restore(saved)
-   assert.equal(saved.v,kind==='pair'?4:3)
+   assert.equal(saved.v,kind==='bag'?3:6)
    for(const glove of map.gloves){
     const point=map.hit(glove.x,glove.y,12)
     assert.equal(point.pad,glove.id)

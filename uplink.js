@@ -1,14 +1,16 @@
 // One owner of the video stream. Signaling uses the paired data
 // channel. Phone inference is a fallback when there is no receiving worker.
-import {VideoPeer} from './relay.js'
+import {VideoPeer} from './relay.js?v=60'
 // Only retry in response to a live Mac invitation. Failed negotiations leave
 // Pixel tracking running until a replacement actually produces a pose.
 const retryAfter=[1500,5000,20000,60000]
 export class Uplink{
  constructor({send,onLocal,onPreview,now=()=>performance.now(),Peer=VideoPeer,enabled=true}){
   Object.assign(this,{send,onLocal,onPreview,now,Peer,enabled})
-  this.running=false
+  this.running=false;this.loadingAt=-Infinity
  }
+ // The Mac repeats this every two seconds while its tracker loads.
+ get loading(){return this.now()-this.loadingAt<2600}
  start(stream,info){
   this.close()
   this.running=true
@@ -59,6 +61,10 @@ export class Uplink{
   const peer=this.peer
   if(!peer?.call||this.host!==host||!m||m.id!==peer.call.id)return
   if(m.type==='fallback')return this.local(m.reason)
+  if(m.type==='loading'){
+   if(this.feedback==null)this.attemptAt=this.loadingAt=this.now()
+   return
+  }
   if(m.type==='tracked'){
    const t=this.now()
    if(this.feedback==null)this.first=t
@@ -72,6 +78,7 @@ export class Uplink{
   try{await peer.receive(m)}catch{if(this.peer===peer)this.local('Mac connection failed')}
  }
  async report(live){
+  if(this.info&&live.tilt!=null)this.info={...this.info,tilt:live.tilt}
   const p=this.peer
   if(!p?.call||this.reporting===p)return
   this.reporting=p
@@ -84,7 +91,7 @@ export class Uplink{
   this.generation=(this.generation||0)+1
   const p=this.peer,id=p?.call?.id??this.offerId
   this.peer=null
-  this.offerId=null;this.reporting=null
+  this.offerId=null;this.reporting=null;this.loadingAt=-Infinity
   if(id)try{this.send({type:'cancel',id},this.host)}catch{}
   p?.close()
   this.host=null

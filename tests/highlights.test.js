@@ -51,14 +51,14 @@ test('the short cut includes a success and a correction, and a longer cut includ
  assert(rows.slice(0,2).some(v=>['miss','guard'].includes(v)))
  assert(rows.includes('miss')&&rows.includes('guard'))
 })
-test('pad replays prefer the high and low aim bands used for credit',()=>{
+test('pad replays prefer the punches that earned a high or low mark',()=>{
  const r=input()
- const pad=(zone,y)=>({zone,contact:{zone,pad:0},aim:{y}})
- r.punch(1000,pad('head',.1));r.punch(3200,pad('chest',.92))
- r.punch(6700,miss);r.punch(9000,pad('head',.31));r.punch(12000,pad('chest',.6))
+ const pad=(zone,y,mark)=>({zone,contact:{zone,pad:0},aim:{y},...(mark?{mark}:{})})
+ r.punch(1000,pad('head',-.6,'high'));r.punch(3200,pad('chest',-.1,'low'))
+ r.punch(6700,miss);r.punch(9000,pad('head',.31));r.punch(12000,pad('chest',.95))
  const clips=r.finish('pads')
  assert.equal(clips[0].key,'miss')
- assert.deepEqual(clips.slice(1).map(c=>c.e.aim.y).sort(),[.1,.92])
+ assert.deepEqual(clips.slice(1).map(c=>c.e.mark).sort(),['high','low'])
 })
 test('a light miss still explains where the fist went',()=>{
  const r=input()

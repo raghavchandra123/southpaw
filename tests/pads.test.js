@@ -43,20 +43,20 @@ test('new schedules preserve old replay maps and every settled centre counts at 
   assert.deepEqual(levels.map(x=>x.size),[3,3])
  }
 })
-test('only a real change of height counts, even on the frame a pad enters another zone',()=>{
+test('the same pad at the same height is never a change of level',()=>{
  const g=round('ladder')
- for(let i=0;i<30;i++)punch(g,i%2?'chest':'head',.45,i)
+ for(let i=0;i<30;i++)punch(g,'chest',i%2?.2:.95,0)
  assert.equal(g.achieved,0)
  assert(!g.pad.qualified)
  assert(!g.summary().won)
 })
-test('one second applies to camera exposure, with a ring clock fallback after timeline changes',()=>{
+test('two seconds applies to camera exposure, with a ring clock fallback after timeline changes',()=>{
  for(const rate of [15,30,60]){
   const frame=1000/rate
   for(const accepted of [true,false]){
    const g=round('pair')
    punch(g,'head',.1,0,300,100)
-   punch(g,'chest',.95,1,accepted?1000+frame:1000,accepted?1100:1100+frame)
+   punch(g,'chest',.95,1,accepted?2000+frame:2000,accepted?2100:2100+frame)
    assert.equal(g.achieved,accepted?1:0)
   }
  }
@@ -72,9 +72,9 @@ test('one second applies to camera exposure, with a ring clock fallback after ti
 test('pad totals are honest even before qualifying and a win stays earned after experimentation',()=>{
  for(const kind of ['pair','pads','ladder'])for(const seconds of [60,90,120,150,180]){
   const g=round(kind,seconds),spec=padGoal(kind,seconds)
-  assert(padInstructions(kind,seconds).includes(spec.minimum+'%'))
+  assert.match(padInstructions(kind,seconds),spec.needed===2?/twice/:/high pad and a low pad\.$/)
   let i=0,cues=0
-  const play=(z,y)=>{if(punch(g,z,y,i++,900)?.made)cues++}
+  const play=(z,y)=>{if(punch(g,z,y,i++,600)?.made)cues++}
   for(let j=0;j<g.goal*2+2;j++)play(j%2?'chest':'body',j%2?.95:1.56)
   assert(g.achieved>=g.goal)
   assert(!g.pad.qualified)
@@ -88,23 +88,17 @@ test('pad totals are honest even before qualifying and a win stays earned after 
   const r=resultFor(g.summary(),g.end)
   assert(r.won)
   assert.equal(r.pad.qualified,true)
-  assert(r.pad.rate<r.pad.minimum)
+  assert(r.pad.rate<60)
  }
 })
-test('an unpaired clean shot can complete the accuracy goal without adding another pair',()=>{
+test('a missing height can be earned after the pair count is reached',()=>{
  const g=round('pair')
- for(let i=0;i<9;i++)punch(g,'miss',1,i)
- for(let i=0;i<8;i++)punch(g,i%2?'head':'chest',i%2?.1:.95,i)
+ for(let i=0;i<g.goal*2;i++)punch(g,'chest',.95,i)
  assert.equal(g.achieved,g.goal)
  assert(!g.pad.qualified)
- let e
- // After nine misses, sixteen clean contacts only reach 64%.
- for(let i=0;i<8;i++)e=punch(g,'chest',.95,0)
- assert.equal(g.pad.rate,64)
- assert(!g.pad.qualified)
- e=punch(g,'chest',.95,0)
- assert.equal(g.pad.rate,65)
+ const e=punch(g,'head',.1,0)
  assert(e.made&&!e.credited)
+ assert(g.pad.qualified)
  assert.equal(g.achieved,g.goal)
 })
 test('a replay gives one actionable cue per miss or light punch',()=>{

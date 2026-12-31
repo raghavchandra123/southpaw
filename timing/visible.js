@@ -1,10 +1,11 @@
+import {least} from '../body-scale.js?v=60'
 // Review only. Signed image displacement in shoulder spans, projected
 // pace in spans per second. The aligned peak is relative to triggerMs.
 // Never turn a missing endpoint into an extrapolated fist location.
 const finite=Number.isFinite
 function center(sample){
  const {W,F,width}=sample
- if(![W?.[0],W?.[1],F?.[0],F?.[1],width].every(finite)||width<.04||width>1)return null
+ if(![W?.[0],W?.[1],F?.[0],F?.[1],width].every(finite)||width<least(.04,sample)||width>1)return null
  const x=F[0]-W[0],y=F[1]-W[1]
  const k=.75*Math.min(1,.45*width/Math.max(1e-5,Math.hypot(x,y)))
  return [W[0]+k*x,W[1]+k*y]
@@ -30,7 +31,7 @@ export function visible(trail,i,triggerMs,durationMs,alignment,weights=pathCoeff
   // A sharply turned torso can briefly reduce shoulder span below the
   // normal fist sampler's minimum. On the high-visibility retry only,
   // use the arm's existing wrist/finger centroid for the missing sample.
-  const narrow=!s&&arm?.vis>.75&&row.w>=.025&&row.w<.04&&[arm.h?.x,arm.h?.y].every(finite)
+  const narrow=!s&&arm?.vis>.75&&row.w>=least(.025,row)&&row.w<least(.04,row)&&[arm.h?.x,arm.h?.y].every(finite)
   if(!narrow&&(!s||s.t!==row.t))continue
   const xy=narrow?[arm.h.x,arm.h.y]:center(s)
   if(!xy)continue
@@ -41,7 +42,7 @@ export function visible(trail,i,triggerMs,durationMs,alignment,weights=pathCoeff
  }
  if(path.length<4||!widths.length)return null
  widths.sort((a,b)=>a-b)
- const span=Math.max(.04,(widths[(widths.length-1)>>1]+widths[widths.length>>1])/2)
+ const span=Math.max(least(.04,trail.at(-1)),(widths[(widths.length-1)>>1]+widths[widths.length>>1])/2)
  const peakMs=triggerMs+alignment.peak,startMs=peakMs-durationMs
  const a=at(path,startMs),b=at(path,peakMs)
  if(!a||!b)return null

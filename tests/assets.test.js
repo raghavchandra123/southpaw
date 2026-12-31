@@ -23,7 +23,7 @@ test('linked HTML, style sheets, worker and script modules stay under the projec
    if(!/\.(html|js|css)$/.test(file)||file==='qr-tools.js')continue
    const base=resolve(root,dir,file)
    const text=readFileSync(base,'utf8')
-   for(const [,href] of text.matchAll(/["'](\.{1,2}\/[^'"\s]{1,160}\.(?:js|css|html|task|wasm|svg|mp3|webp)(?:\?[\w=-]+)?)["']/g)){
+   for(const [,href] of text.matchAll(/["'](\.{1,2}\/[^'"\s]{1,160}\.(?:js|css|html|task|wasm|svg|mp3|webp|webmanifest)(?:\?[\w=-]+)?)["']/g)){
     const name=linked(base,href)
     if(!name.endsWith('.js'))continue
     const version=href.split('?')[1]||''
@@ -34,6 +34,19 @@ test('linked HTML, style sheets, worker and script modules stay under the projec
  }
  for(const name of ['arena.js','browser-fights.js','career/director.js','review-round.js','vendor/vision_bundle.js'])assert(versions.has(name))
  for(const v of ['','nosimd_'])for(const ext of ['wasm','js'])linked(resolve(root,'index.html'),'vendor/wasm/vision_wasm_'+v+'internal.'+ext)
+})
+
+test('the phone page can be kept as an icon that opens straight into the remembered pairing',()=>{
+ const m=JSON.parse(readFileSync(resolve(root,'phone.webmanifest'),'utf8'))
+ assert.equal(linked(resolve(root,'phone.webmanifest'),m.start_url),'phone.html')
+ assert.equal(/[?#]/.test(m.start_url+m.scope+m.id),false)
+ assert(['fullscreen','standalone'].includes(m.display))
+ for(const icon of m.icons){
+  const data=readFileSync(resolve(root,linked(resolve(root,'phone.webmanifest'),icon.src)))
+  assert.equal(data.subarray(1,4).toString(),'PNG')
+  assert.equal(data.readUInt32BE(16)+'x'+data.readUInt32BE(20),icon.sizes)
+ }
+ assert(m.icons.some(i=>i.purpose==='maskable'))
 })
 
 test('camera-free story art and music are local and every composition can be selected',()=>{

@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {acceptLink,offerLink} from '../pair-link.js'
+import {acceptLink,offerLink,keepNear} from '../pair-link.js'
+import {socket} from '../pair-ui.js'
 
-const decode=code=>JSON.parse(Buffer.from(code,'base64url').toString('ascii'))
-const encode=fields=>Buffer.from(JSON.stringify(fields),'ascii').toString('base64url')
 const candidate=(ip,port=45000,priority=2110000000)=>`candidate:42 1 udp ${priority} ${ip} ${port} typ host generation 0 network-id 7`
 const mdns='00112233-0011-0011-0011-001122334455.local'
 const sample='192.168.1.42'
@@ -56,12 +55,10 @@ test('only local host UDP candidates survive, including event-only mDNS and priv
  ],[candidate(sample),candidate(mdns),candidate('fd12:34::1'),candidate('fe80::abcd')])
  const offer=await offerLink()
  t.after(offer.close)
- const reply=await acceptLink(offer.code)
+ const reply=await acceptLink(offer.fields)
  t.after(reply.close)
- assert.deepEqual(decode(offer.code).at(-1).map(r=>r[1]),[sample,mdns,'fd12:34::1','fe80::abcd'])
- assert.match(offer.code,/^[\w-]+$/)
- assert.match(reply.code,/^[\w-]+$/)
- await offer.answer(reply.code)
+ assert.deepEqual(offer.fields.at(-1).map(r=>r[1]),[sample,mdns,'fd12:34::1','fe80::abcd'])
+ await offer.answer(reply.fields)
  for(const peer of peers){
   const sdp=peer.remotes[0].sdp
   assert.equal(sdp.match(/m=application/g).length,1)
@@ -70,59 +67,52 @@ test('only local host UDP candidates survive, including event-only mDNS and priv
   assert.doesNotMatch(sdp,/network-id|network-cost|srflx|relay|example|m=audio|m=video/)
  }
 })
-test('camera duplicate reply, stale reply, cross-session reply and rejected input preserve unused offer',async t=>{
- const peers=install(t)
- const a=await offerLink(), other=await offerLink(), reply=await acceptLink(a.code)
- t.after(()=>{a.close();other.close();reply.close()})
- await assert.rejects(other.answer(reply.code),/another code/)
- await assert.rejects(a.answer('bad='),/Invalid/)
- await assert.rejects(a.answer(a.code),/Invalid/)
- const old=decode(reply.code)
- old[2]-=301
- await assert.rejects(a.answer(encode(old)),/expired/)
+test('an offer takes one answer, and a refused answer leaves it unused',async t=>{
+ const peers=install(t),a=await offerLink(),reply=await acceptLink(a.fields)
+ t.after(()=>{a.close();reply.close()})
+ await assert.rejects(a.answer('bad='))
+ await assert.rejects(a.answer(a.fields))
  assert.equal(peers[0].remotes.length,0)
- const results=await Promise.allSettled([a.answer(reply.code),a.answer(reply.code)])
+ const results=await Promise.allSettled([a.answer(reply.fields),a.answer(reply.fields)])
  assert.deepEqual(results.map(x=>x.status),['fulfilled','rejected'])
  assert.equal(peers[0].remotes.length,1)
  a.close()
- await assert.rejects(a.answer(reply.code),/no longer active/)
+ await assert.rejects(a.answer(reply.fields))
 })
-test('malformed codes are rejected before creating another peer or processing arbitrary SDP',async t=>{
+test('malformed details are rejected before creating another peer or processing arbitrary SDP',async t=>{
  const peers=install(t),a=await offerLink()
  t.after(a.close)
- const bad=[null,'',42,'text','%XX','!','-'.repeat(9000),a.code+'=',encode(['SO1']),encode({}),
-  Buffer.from('["\\u2705"]').toString('base64url')]
- for(const [idx,value] of [[0,'SA1'],[1,null],[2,0],[2,Math.floor(Date.now()/1000)+200],[3,'oops'],
-  [4,-1],[5,'0\r\nm=audio 9'],[6,'test\n'],[7,'A'.repeat(8)],[8,'a:b:c'],[9,'active'],[10,0],
-  [11,'65536'],[12,[]],[12,[[2,'192.168.1.1\na=malicious',5428]]],[12,[[2,'10.0.0.256',5428]]],
-  [12,[[2,'fd11::3::1',5244]]],[12,[[2,'example.com',1234]]],[12,[[2,'127.0.0.1',1234]]],
-  [12,[[2,'0.0.0.0',3478]]],[12,[[2,'8.8.8.8',5244]]],[12,[[2,'192.168.1.1',53]]]]){
-  const fields=decode(a.code);fields[idx]=value;bad.push(encode(fields))
+ const bad=[null,'',42,'text',{},[],['offer'],[...a.fields,1]]
+ for(const [idx,value] of [[0,'answer'],[1,'oops'],[1,7],[2,-1],[3,'0\r\nm=audio 9'],[4,'test\n'],[5,'A'.repeat(8)],[6,'a:b:c'],
+  [7,'active'],[8,0],[8,'65536'],[9,-1],[10,[]],[10,[[2,'192.168.1.1\na=malicious',5428]]],[10,[[2,'10.0.0.256',5428]]],
+  [10,[[2,'fd11::3::1',5244]]],[10,[[2,'example.com',1234]]],[10,[[2,'127.0.0.1',1234]]],[10,Array(9).fill([2,sample,1234])],
+  [10,[[2,'0.0.0.0',3478]]],[10,[[2,'8.8.8.8',5244]]],[10,[[2,'2001:db8::1',5244]]],[10,[[2,'192.168.1.1',53]]]]){
+  const fields=structuredClone(a.fields);fields[idx]=value;bad.push(fields)
  }
- for(const code of bad)await assert.rejects(acceptLink(code),/Invalid pairing code|Pairing expired/)
+ for(const fields of bad)await assert.rejects(acceptLink(fields))
  assert.equal(peers.length,1)
 })
-test('unavailable local ICE candidates tear down both peer and channel',async t=>{
+test('without a local route both the peer and its channel are torn down',async t=>{
  const peers=install(t,[candidate('2001:db8::100'),candidate(sample,9).replace('udp','tcp')])
- await assert.rejects(offerLink(),/No local WebRTC route/)
+ await assert.rejects(offerLink())
  assert.ok(peers[0].closed)
  assert.equal(peers[0].dc.readyState,'closed')
 })
-test('mDNS-only, many interfaces, bounded code length and stable ordering',async t=>{
+test('many interfaces are cut to the eight best',async t=>{
  const names=Array.from({length:32},(_,i)=>i+'-'+mdns)
  install(t,[],names.map((s,i)=>candidate(s,39000+i,2001000000+i)))
- const a=await offerLink(),b=await acceptLink(a.code)
+ const a=await offerLink(),b=await acceptLink(a.fields)
  t.after(()=>{a.close();b.close()})
- assert.ok(a.code.length<=880&&b.code.length<=880)
- assert.equal(decode(a.code).at(-1)[0][1],names.at(-1))
- assert.ok(decode(a.code).at(-1).length>=4)
+ assert.deepEqual(a.fields.at(-1).map(r=>r[1]),names.slice(-8).reverse())
+ assert.ok(JSON.stringify(a.fields).length<1500)
 })
 test('open and close callbacks exactly once, even when receiver opens first',async t=>{
- const peers=install(t),opened=[],closed=[]
- const opts={onOpen:dc=>opened.push(dc),onClose:reason=>closed.push(reason)}
- const a=await offerLink(opts),b=await acceptLink(a.code,opts)
+ const peers=install(t),opened=[]
+ let closed=0
+ const opts={onOpen:dc=>opened.push(dc),onClose:()=>closed++}
+ const a=await offerLink(opts),b=await acceptLink(a.fields,opts)
  t.after(()=>{a.close();b.close()})
- await a.answer(b.code)
+ await a.answer(b.fields)
  const dc=new Channel('southpaw','open')
  peers[1].ondatachannel({channel:dc})
  dc.open();peers[0].dc.open();peers[0].dc.open()
@@ -132,52 +122,82 @@ test('open and close callbacks exactly once, even when receiver opens first',asy
  assert.equal(duplicate.readyState,'closed')
  peers[0].iceConnectionState='failed';peers[0].oniceconnectionstatechange()
  dc.close();dc.close();a.close();b.close()
- assert.equal(closed.length,2)
- assert.ok(closed.every(x=>x.includes('Link lost')))
+ assert.equal(closed,2)
 })
 test('close during asynchronous reply never announces a link',async t=>{
  const peers=install(t),opens=[]
- const a=await offerLink({onOpen:x=>opens.push(x)}),b=await acceptLink(a.code)
+ const a=await offerLink({onOpen:x=>opens.push(x)}),b=await acceptLink(a.fields)
  t.after(b.close)
  let resume
  peers[0].setRemoteDescription=()=>new Promise(r=>{resume=r})
- const pending=a.answer(b.code)
+ const pending=a.answer(b.fields)
  a.close()
  resume()
  peers[0].dc.open()
- await assert.rejects(pending,/Link lost/)
+ await assert.rejects(pending)
  assert.equal(opens.length,0)
 })
-test('pending expiry, reply timeout, reconnect grace and completed link lifetime',async t=>{
- const peers=install(t),closed=[],opts={onClose:msg=>closed.push(msg)}
- const timers=new Map()
+test('unanswered and unreachable links end by themselves, open ones survive a short gap',async t=>{
+ const peers=install(t)
+ let closed=0
+ const opts={onClose:()=>closed++},timers=new Map()
  t.mock.method(globalThis,'setTimeout',(fn,ms)=>{timers.set(fn,ms);return fn})
  t.mock.method(globalThis,'clearTimeout',fn=>timers.delete(fn))
  function run(ms){
   for(const [cb,delay] of [...timers])if(delay===ms){timers.delete(cb);cb()}
  }
  const waiting=await offerLink(opts)
- run(300000)
- assert.match(closed[0],/expired/)
- await assert.rejects(waiting.answer(''),/no longer active/)
- const a=await offerLink(opts),b=await acceptLink(a.code)
- await a.answer(b.code)
- run(20000)
- assert.match(closed[1],/Could not connect/)
+ run(12000)
+ assert.equal(closed,1)
+ await assert.rejects(waiting.answer(''))
+ const a=await offerLink(opts),b=await acceptLink(a.fields)
+ await a.answer(b.fields)
+ run(8000)
+ assert.equal(closed,2)
  b.close()
- const c=await offerLink(opts),d=await acceptLink(c.code)
- await c.answer(d.code)
+ const c=await offerLink(opts),d=await acceptLink(c.fields)
+ await c.answer(d.fields)
  const host=peers[3]
  host.dc.open()
- run(20000);run(300000)
- assert.equal(closed.length,2)
+ run(12000);run(8000)
+ assert.equal(closed,2)
  host.connectionState='disconnected';host.onconnectionstatechange()
  host.connectionState='connected';host.onconnectionstatechange()
- run(8000)
- assert.equal(closed.length,2)
+ run(6000)
+ assert.equal(closed,2)
  host.connectionState='disconnected';host.onconnectionstatechange()
- run(8000)
- assert.match(closed[2],/Link lost/)
+ run(6000)
+ assert.equal(closed,3)
  d.close()
  assert.equal(timers.size,0)
+})
+test('the video line is offered local addresses only',()=>{
+ const ice=c=>({type:'ice',id:'1',peer:'z',candidate:{candidate:c,sdpMid:'0',sdpMLineIndex:0}})
+ for(const good of [candidate(sample),candidate(mdns),candidate('10.0.0.4'),candidate('fd12:34::1'),candidate('fe80::abcd')])
+  assert.deepEqual(keepNear(ice(good)),ice(good))
+ for(const bad of [candidate('8.8.8.8'),candidate('127.0.0.1'),candidate('2001:db8::100'),candidate('example.com'),
+  candidate(sample).replace('typ host','typ srflx raddr 0.0.0.0 rport 0'),candidate(sample).replace('typ host','typ relay'),candidate(sample,9).replace('udp','tcp'),'',7,null,
+  ...['\r\na=','\ra=','\n','\r'].map(gap=>candidate(sample)+' '+gap+candidate('203.0.113.8'))])
+  assert.equal(keepNear(ice(bad)),null)
+ assert.equal(keepNear({type:'ice'}),null)
+ const sdp=['v=0','m=video 9 UDP/TLS/RTP/SAVPF 96','a='+candidate('203.0.113.7'),'a='+candidate(sample),' a='+candidate('203.0.113.8'),'a='+candidate(sample)+' \ra='+candidate('203.0.113.9'),'a=mid:0',''].join('\r\n')
+ const kept=keepNear({type:'offer',id:'1',description:{type:'offer',sdp}})
+ assert.deepEqual(kept.description.sdp.split('\r\n'),['v=0','m=video 9 UDP/TLS/RTP/SAVPF 96','a='+candidate(sample),'a=mid:0',''])
+ assert.equal(kept.id,'1')
+ const other={type:'tracked',id:'1',seq:4}
+ assert.equal(keepNear(other),other)
+})
+test('no address from outside reaches the video line of either side',()=>{
+ for(const [role,type] of [['desktop','info'],['phone','ping']]){
+  const ws=socket(role),dc={readyState:'open',bufferedAmount:0},got=[]
+  ws.onmessage=e=>got.push(JSON.parse(e.data))
+  ws.attach(dc)
+  const say=rtc=>dc.onmessage({data:JSON.stringify({type,id:'a',rtc})})
+  say({type:'ice',id:'1',candidate:{candidate:candidate('203.0.113.9')}})
+  assert.equal(got.some(m=>m.rtc?.type==='ice'),false)
+  say({type:'ice',id:'1',candidate:{candidate:candidate(sample)}})
+  assert.equal(got.at(-1).rtc.candidate.candidate,candidate(sample))
+  say({type:'offer',id:'1',description:{type:'offer',sdp:'v=0\r\na='+candidate('8.8.8.8')+'\r\n'}})
+  assert.equal(got.at(-1).rtc.description.sdp,'v=0\r\n')
+ }
 })

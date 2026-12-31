@@ -1,19 +1,29 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./pair.css?v=2"><title>Southpaw · Pixel camera</title><link rel="stylesheet" href="./style.css"><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./pair.css?v=60"><link rel="manifest" href="./phone.webmanifest"><meta name="theme-color" content="#111a26"><title>Southpaw · Pixel camera</title><link rel="stylesheet" href="./style.css?v=60"><style>
 #recording{font:700 13px/1.35 var(--mono);color:#ffc996;display:block;margin:10px 0 0}
 .phone #view{max-height:48svh;margin:10px auto}
-.phone #status{font-size:clamp(18px,3vh,25px);margin:6px 0}
+.phone #status{font-size:clamp(22px,3.6vh,30px);margin:6px 0}
+#picture{position:absolute;inset:0;z-index:2;display:grid;place-items:center;background:var(--ink)}
+#picture svg{width:min(100%,64svh)}
+.phone #view.waiting{border-color:transparent;aspect-ratio:3/2!important;width:100%}
+.phone #start.big{font-size:24px;padding:22px 26px;flex:1}
+.phone summary{font-size:14px;color:#c6c7bd;padding:8px 0}
+.phone #install{font-size:14px;background:none;border:1px solid #ffffff40;padding:9px 14px}
 .phone .row{margin:10px 0;position:sticky;bottom:5px;z-index:3;background:var(--ink);padding:5px 0}
 .phone #privacy{margin:6px 0}
+@media(max-height:520px){.phone header{height:46px}.phone #view{max-height:40svh}.phone #status{margin:2px 0}.phone .row{position:static;margin:6px 0}.phone #start.big{padding:14px 24px}}
 #route{font:inherit;color:inherit;background:var(--ink);border:1px solid #ffffff40;padding:7px;border-radius:5px}
 </style></head>
 <body class="phone">
 <main>
 <header><strong><i></i>SOUTHPAW</strong><b class="badge">PIXEL / 05</b></header>
-<section id="view"><video muted playsinline autoplay></video><canvas></canvas><div id="guide"></div><div id="lens">01 / FRONT CAMERA</div></section>
-<div id="recording" role="status">Silent video saves in the game browser during rounds.</div>
-<h2 id="status">Pairing with Mac…</h2>
-<div id="rates">Place your Pixel upright in good light. Frame your head, both arms and waist. Leave room to slip either way.</div>
-<div class="row"><button id="start" class="primary" disabled>Start camera</button><button id="flip">Flip</button></div>
+<section id="view"><video muted playsinline autoplay></video><canvas></canvas><div id="guide"></div><div id="lens">01 / FRONT CAMERA</div><div id="picture"></div></section>
+<h2 id="status" role="status">Connecting…</h2>
+<div id="rates">Phone upright. Head to waist in view.</div>
+<div class="row"><button id="start" class="primary big" hidden>Start camera</button><button id="flip" hidden>Flip</button></div>
+<button id="install" hidden>Add to home screen</button>
+<div id="recording">Silent video saves in the game browser during rounds.</div>
+<details><summary>Camera options</summary>
 <label>Tracking <select id="route"><option value="auto">Automatic · Mac preferred</option><option value="pixel">Pixel only</option></select></label>
-<p id="privacy">Keep this page visible while playing. Tap Stop camera when done. Pixel-only tracking sends pose data without video recording.</p></p>
-</main><script type="module" src="./phone.js"></script></body></html>
+<p id="privacy">Keep this page visible while playing. Tap Stop camera when done. Pixel-only tracking sends pose data without video recording.</p>
+</details>
+</main><script type="module" src="./phone.js?v=60"></script></body></html>

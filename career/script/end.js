@@ -1,6 +1,6 @@
-import {close,trusted} from '../ties.js'
-import {read} from './page.js?v=50'
-import {finding,outcomeO,witness} from './threads.js'
+import {close,trusted} from '../ties.js?v=60'
+import {read} from './page.js?v=60'
+import {finding,outcomeO,witness} from './threads.js?v=60'
 
 export function epilogue(s){
  if(s.phase!=='complete')return []

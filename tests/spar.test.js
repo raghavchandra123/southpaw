@@ -243,9 +243,13 @@ test('a genuine guard break cannot repeat on the very next shot',()=>{
  const shot=measured({contact:{zone:'glove',blocked:true,hand:'left'}})
  const first=press(r,10,guard,shot)
  assert(first[1].guardBreak)
- r.opponentGuard=[true,false]
- const second=press(r,400,guard,shot)
- assert.equal(second[1].type,'blocked')
+ assert(r.winded)
+ const open=press(r,400,guard,shot)
+ assert.equal(open[1].type,'hit')
+ assert(!open[1].guardBreak)
+ r.windedUntil=r.time;r.opponentStamina=5;r.opponentGuard=[true,false]
+ const guarded=press(r,400,guard,shot)
+ assert.equal(guarded[1].type,'blocked')
  assert.equal(r.guardBreaks,1)
 })
 test('repeated placement lets a defender brace without cancelling any shot',()=>{

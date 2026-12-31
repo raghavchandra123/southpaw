@@ -1,3 +1,4 @@
+import {least} from './body-scale.js?v=60'
 // Double jab with the fist travelling outward in the image. A small elbow
 // displacement on a second extension can hide a large wrist excursion.
 // Require a visible first extension, an inward fold, and a new extension.
@@ -14,7 +15,7 @@ export function relaunched(history,i,a,b,last){
   if(gap<60||gap>220||!valid(back)||back.vis<.8||back.ev<.7||arm.reach-back.reach<.06)continue
   for(const p of history){
    if(p.t<last||p.t>last+165||r.t-p.t<60)continue
-   const first=p.arms[i],w=Math.max(.055,end.w,r.w,p.w)
+   const first=p.arms[i],w=Math.max(least(.055,end),end.w,r.w,p.w)
    if(!valid(first)||first.vis<.8||first.ev<.7||first.reach<.86||first.reach-back.reach<.06)continue
    if(Math.min(first.x,arm.x)>.75*w&&Math.min(first.x,arm.x)-back.x>.38*w&&
      Math.min(first.span,arm.span)-back.span>.25*w&&Math.min(first.forearm,arm.forearm)-back.forearm>.08*w)return true

@@ -1,13 +1,17 @@
 // Logical ring coordinates, shared by training contact tests, journal replay
 // and the painted equipment. The pendulum and pads use active play time.
+import {kickZone,kickShield,shins} from './kick-art.js?v=60'
+import {shieldAt} from './kick-shield.js?v=60'
 const fit=w=>Math.min(1,w/735)
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const {hypot,cos,sin}=Math
+const sway=time=>[13*sin(time*.00173),6*cos(time*.00307)]
 export const training=new Set(['bag','pads','pair','ladder'])
-export function trainingMap(width,t,{kind,v=kind==='pair'?4:3,time=0,swing=0,pattern=0,seq=0,lastPad=null,lastHeight=null,window=0}){
+export const mapVersion=kind=>kind==='bag'?3:6
+export function trainingMap(width,t,{kind,v=mapVersion(kind),time=0,swing=0,pattern=0,seq=0,lastPad=null,lastHeight=null,window=0,shield:down=0}){
  const s=fit(width),cy=(1-s)*375
  const bag=kind==='bag',dual=kind==='pair',belt=kind==='ladder'
- const advance=dual&&v===4
+ const advance=dual&&(v===4||v===6),assist=v===6&&!bag
  const top=advance?[304,480,586]:v===2||(!dual&&!belt)?[318,464,605]:[318,464,570]
  // Breathe between transitions so a jab and its follow-up arrive at
  // the pads the player actually saw. Contact never teleports a pad.
@@ -39,6 +43,7 @@ export function trainingMap(width,t,{kind,v=kind==='pair'?4:3,time=0,swing=0,pat
    return {x:s*(side*(belt?85:79)+14*sin(time*.00185+pattern+i)),
     y:cy+s*(y0+(y1-y0)*u+12*cos(time*.003+1.4*i)),rx:s*(belt?74:78),ry:s*(belt?91:98),id:i}
   })
+ const shield=bag?null:shieldAt(down,s,cy,sway(time))
  function nearest(x,y){
   let best
   for(const g of gloves){
@@ -52,14 +57,33 @@ export function trainingMap(width,t,{kind,v=kind==='pair'?4:3,time=0,swing=0,pat
   }
   return best
  }
+ // The side of the punch picks the pad, then the other pad gets a chance.
+ // Height only says how far off it was, with more room above a low pad: a
+ // camera looking up from the floor reads a fist going down as higher than
+ // it really went.
+ function meant(x,y,hand){
+  const lean=hand==='right'?20:hand==='left'?-20:0,first=x/s+lean<0?0:1
+  return [first,1-first].map(i=>gloves[i]).find(g=>{
+   const low=clamp(((g.y-cy)/s-318)/287,0,1),spare=y<g.y?60+100*low:90
+   return (Math.abs(x-g.x)/(g.rx+55*s))**3+(Math.abs(y-g.y)/(g.ry+spare*s))**3<=1
+  })
+ }
  const zone=y=>(y-cy)/s<401?'head':(y-cy)/s<545?'chest':'body'
  const centers=()=>Object.fromEntries(['head','chest','body'].map((key,i)=>[key,
     bag?{x:gloves[0].x,y:top[i]*s+cy}:gloves.find(g=>zone(g.y)===key)||null]))
- return {width,t,kind,gloves,centers,zone,lastPad,lastHeight,window,time,
-  equipment:{v,width,t,kind,time,swing,pattern,seq},
-  hit(x,y,radius=0){
-   const q=nearest(x,y),g=q.g
-   if(!Number.isFinite(x+y+radius)||radius<0||q.d>radius)return {x,y,zone:'miss',blocked:false,anchor:null}
+ return {width,t,kind,gloves,shield,centers,zone,lastPad,lastHeight,window,time,
+  equipment:{v,width,t,kind,time,swing,pattern,seq,...(shield?.down?{shield:down}:{})},
+  hit(x,y,radius=0,hand=null){
+   const q=nearest(x,y),valid=Number.isFinite(x+y+radius)&&radius>=0
+   const near=assist&&valid&&q.d>radius?meant(x,y,hand):null
+   if(near){
+    const dx=x-near.x,dy=y-near.y,k=.6/Math.max(1,hypot(dx/near.rx,dy/near.ry))
+    const u=dx*k,v=dy*k
+    return {x:near.x+u,y:near.y+v,zone:zone(near.y),hand:null,blocked:false,pad:near.id,assisted:true,
+     distance:hypot(dx-u,dy-v),anchor:{id:near.id,u,v}}
+   }
+   if(!valid||q.d>radius)return {x,y,zone:'miss',blocked:false,anchor:null}
+   const g=q.g
    return {x:q.x,y:q.y,zone:zone(bag?q.y:g.y),hand:null,blocked:false,pad:g.id,distance:q.d,
     anchor:{id:g.id,u:q.x-g.x,v:q.y-g.y}}
   },
@@ -68,18 +92,26 @@ export function trainingMap(width,t,{kind,v=kind==='pair'?4:3,time=0,swing=0,pat
    return Math.abs(x-q.x)>Math.abs(y-q.y)?x<q.x?'Left':'Right':y<q.y?'High':'Low'
   },
   resolve(a){
-   const g=a&&gloves[a.id]
+   const g=a&&(a.id==='shield'?shield:gloves[a.id])
    return g?{x:g.x+a.u,y:g.y+a.v}:null
   }
  }
 }
-function coach(p,map,scale){
+// Worn, it is behind the mitts. Dropped, it is in front of them.
+function belly(p,{shield:{x,y,rx,down}},scale,jolt,kick){
+ const push=jolt?.push??0,back=jolt?.pad==='shield'?push:0
+ kickShield(p,{x:x+34*scale*back*(jolt?.side??0),y:y-10*scale*push,size:rx/122,drop:92*down,back},kick)
+}
+function coach(p,map,scale,jolt,kick){
  const {start,end,oval,path,shape,stroke,rect,hatch,grad}=p
  const ink='#090f20',dark='#132232',lit='#375167'
- const t=map.time*.001,level=(1-scale)*375
- const lean=13*sin(t*1.73),bob=6*cos(t*3.07)
+ const t=map.time*.001,level=(1-scale)*375,[drift,rise]=sway(map.time)
+ const push=jolt?.push??0,back=jolt?.pad==='shield'?push:0
+ const lean=drift+34*push*(jolt?.side??0),bob=rise-10*push
  start(0,level,scale)
+ if(back){p.c.translate(0,430);p.c.scale(1-.1*back,1-.1*back);p.c.translate(0,-430)}
  start(lean,340+bob)
+ if(kick)shins(p)
  // Club tracksuit and chest protector.
  path('M-129 232L-194 707L-31 692L0 403L42 720L203 705L134 229Z',dark,ink,8)
  path('M-151 552L-93 254L-113 464L-119 420ZM109 456L97 280L146 537L119 424Z',lit)
@@ -94,7 +126,7 @@ function coach(p,map,scale){
  stroke('M-103 157Q3 186 111 154',3,'#597184')
  for(let i=0;i<4;i++){start(0,169+i*38);stroke('M-111 0L-29 8L81 2',4,ink);end()}
  // Face deliberately stays in shadow behind the focus mitts.
- start(0,-99,.83,.87,.04*sin(t))
+ start(0,-99,.83,.87,.04*sin(t)+.16*push*(jolt?.side??0))
  path('M-60 -19Q-65 -86 0 -83Q71 -77 63 -6L56 42L22 83L-19 84L-56 42Z','#874638',ink,7)
  path('M-45 -12L14 -17L3 1L-1 22L-20 43L-22 61L-46 31Z','#ba6747')
  path('M-61 -24L-41 -53L42 -56L66 -16L11 8L-8 7L-55 -4Z','#331f25')
@@ -108,9 +140,11 @@ function coach(p,map,scale){
  path('M-15 -59L1 -76L15 -58L0 -65Z','#d29262')
  stroke('M-68 -29L-32 -38L-14 -38',4,'#a7c3bd')
  end();end()
+ if(kick&&!map.shield.down){start(0,-level/scale,1/scale);belly(p,map,scale,jolt,kick);end()}
  for(const g of map.gloves){
   const side=g.id===0?-1:1
-  const tx=g.x/scale,ty=(g.y-level)/scale
+  const hit=jolt?.pad===g.id?push:0
+  const tx=g.x/scale+side*30*hit,ty=(g.y-level)/scale-26*hit
   const sx=lean+side*141,sy=352+bob
   const ex=side*(210+16*cos(t+side)),ey=clamp(ty+85,438,508)
   // Each bent arm follows the mitt. The padded sleeve ends at the wrist.
@@ -128,17 +162,26 @@ function coach(p,map,scale){
  end()
 }
 
-export function paintEquipment(p,map,s){
+export function paintEquipment(p,map,s,jolt=null){
  const {start,end,rect,oval,stroke,path,grad,hatch,shape}=p,ink='#090f20',gold='#ffcf72'
  const fitX=fit(map.width)
  const hitAge=Math.min(s.leftPunch??9999,s.rightPunch??9999)
- const flash=Math.max(0,1-hitAge/210)
- if(map.kind!=='bag')coach(p,map,fitX)
+ const kicked=s.kick?.age<210?s.kick.hit?.pad:null,flash=Math.max(0,1-Math.min(hitAge,s.kick?.age??9999)/210)
+ if(jolt)jolt={...jolt,pad:(s.hitLimb==='foot'?s.kick?.hit:s.contacts?.[s.hitHand])?.pad}
+ if(map.kind!=='bag')coach(p,map,fitX,jolt,s.kick)
  for(const g of map.gloves){
-  const fresh=flash&&['left','right'].some(k=>s[k+'Punch']<210&&s.contacts?.[k]?.pad===g.id)
+  const fresh=flash&&(kicked===g.id||['left','right'].some(k=>s[k+'Punch']<210&&s.contacts?.[k]?.pad===g.id))
+  const hit=jolt?.pad===g.id?jolt.push:0
   start(g.x,g.y,fitX,fitX)
   if(map.kind==='bag'){
    const root=-g.x/fitX
+   if(jolt){
+    // Swing about the hook in the ceiling, and away from the fist.
+    p.c.translate(root,-521)
+    p.c.rotate(-.115*jolt.side*jolt.sway)
+    p.c.scale(1-.06*hit,1-.035*hit)
+    p.c.translate(-root,521)
+   }
    for(const i of [-1,1]){
     const dx=root-i*84,dy=-521
     const len=hypot(dx,dy+300)
@@ -162,6 +205,7 @@ export function paintEquipment(p,map,s){
     rect(-112,y+9,180,2,'#ed714a')
     for(let i=-125;i<128;i+=13)rect(i,y+4,8,1.5,'#f8ad80')
    }
+   if(s.kick)kickZone(p,s.kick)
    path('M-117 -243L-96 -232L-88 202L-115 240Z','#ffb36350')
    for(const y of [-140,15,153]){
     oval(0,y,42,42,ink);oval(0,y,35,35,fresh?'#fff0ca':gold);oval(0,y,30,30,'#371c26')
@@ -173,7 +217,8 @@ export function paintEquipment(p,map,s){
   }else{
    const left=g.id===0
    const c=left?'#66e3da':'#ffce68'
-   start(0,0,g.rx/(76*fitX),g.ry/(98*fitX))
+   const face=left?-1:1
+   start(30*face*hit,-26*hit,g.rx/(76*fitX)*(1-.13*hit),g.ry/(98*fitX)*(1-.13*hit),.24*face*hit)
    const aim=map.kind==='pair'&&map.lastPad!==null||map.kind==='ladder'&&!!map.lastHeight
    const waits=map.lastPad===g.id||map.lastHeight===map.zone(g.y)
    if(aim&&!waits){
@@ -196,4 +241,5 @@ export function paintEquipment(p,map,s){
   if(fresh){p.c.globalAlpha=flash*.5;p.glow(0,0,185,'#ffd5989c')}
   end()
  }
+ if(s.kick&&map.shield?.down)belly(p,map,fitX,jolt,s.kick)
 }

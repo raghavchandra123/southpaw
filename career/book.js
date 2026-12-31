@@ -1,18 +1,19 @@
-import {braceNote,sourceNames} from './form.js?v=50'
-import {showForm} from './form-view.js?v=50'
-import {ruling,roundPoints,scored} from './judging.js'
-import {setting} from './cuts.js?v=50'
-import {validRoute} from './script/index.js?v=50'
-import {padProgress} from './pads.js?v=49'
-import {work} from './camp.js?v=49'
-import {progress,skills} from './honours.js?v=50'
-import {trustNames,standing} from './ties.js'
-import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js?v=50'
-import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js?v=50'
-import {opponent,palettes} from '../fighters.js'
-import {voiceAvailable} from './sound.js'
-import {cornerAdvice} from './interval.js?v=50'
-import {cast,places} from './script/page.js?v=50'
+import {braceNote,sourceNames} from './form.js?v=60'
+import {showForm} from './form-view.js?v=60'
+import {ruling,roundPoints,scored,movesLine} from './judging.js?v=60'
+import {setting} from './cuts.js?v=60'
+import {validRoute} from './script/index.js?v=60'
+import {padProgress} from './pads.js?v=60'
+import {work} from './camp.js?v=60'
+import {progress,skills} from './honours.js?v=60'
+import {trustNames,standing} from './ties.js?v=60'
+import {Careers,fresh,purchase,gloves,stats,timers,breaks,playTime,currentRounds,preview,scorecard,ending,divisionNames} from './career.js?v=60'
+import {acts,card,nights,nextName,roundSpec,levelOf,levelNames,roomName,finalCard,category,opponentId} from './calendar.js?v=60'
+import {opponent,palettes} from '../fighters.js?v=60'
+import {voiceAvailable} from './sound.js?v=60'
+import {cornerAdvice} from './interval.js?v=60'
+import {cast,places} from './script/page.js?v=60'
+import {nightStars} from '../star-strip.js?v=60'
 export const $=id=>document.getElementById(id)
 export const put=(id,text)=>{if($(id).textContent!==String(text))$(id).textContent=text}
 export const money=sum=>'£'+sum.toLocaleString('en-GB')
@@ -156,6 +157,12 @@ export class Book{
   const bar=$('storyProgress')
   bar.hidden=isNew
   bar.children[0].style.width=progressPercent(s)+'%'
+  const soFar=nightStars(currentRounds(s),s.reports)
+  $('lobbyStars').hidden=!soFar.total
+  if(soFar.total){
+   $('lobbyStars').replaceChildren(soFar.total,$('lobbyStars').lastElementChild)
+   $('lobbyStars').lastElementChild.replaceChildren(...soFar.chips)
+  }
   put('nextTitle',isNew?'40 sessions  ·  About '+Math.round((400*(s.seconds+3)+360*s.rest)/3600)+' hours':e?roomName(s)+'  /  '+(r?levelNames[levelOf(s)]:levelLabel(preview(s))):s.champion?'Champion':record(km(s))+' pro')
   put('sessionLength',e?isNew?'First session ~'+rounded(timeFor(s)):(r?'~'+rounded(timeFor(s))+' left':'Final scene'):money(s.cash))
   put('intervals',duration(s.seconds)+' / '+duration(s.rest))
@@ -278,7 +285,7 @@ export class Book{
  showRecords(){
   const s=this.s,tot=stats(s),up=s.episode
   put('careerLine',title(s)+'  ·  '+pretty(playTime(s))+' active  ·  '+money(s.cash)+'  ·  '+(s.champion?'Champion':s.rank<100?'Pro rank '+s.rank:'Unranked'))
-  grid('totals',[[s.reports.length,'Rounds'],[s.choices.length,'Decisions'],[tot.thrown,'Thrown'],[tot.accuracy,'Landed'],[tot.defence,'Defended'],[tot.extension,'Typical extension']])
+  grid('totals',[[s.reports.length,'Rounds'],[s.choices.length,'Decisions'],[tot.thrown,'Thrown'],...(tot.kicks?[[tot.kicks,'Kicks']]:[]),[tot.accuracy,'Landed'],[tot.defence,'Defended'],[tot.extension,'Typical extension']])
   showForm(s.reports)
   put('badges',s.milestones.length?'Skills shown  /  '+s.milestones.join('  ·  '):'Finish your first session to start building your record.')
   const rows=[]
@@ -335,7 +342,7 @@ export class Book{
  recap(){
   const s=this.s,last=s.history.at(-1),e=nights[s.episode-1]
   const list=s.reports.slice(-e.total)
-  const sum=k=>list.reduce((a,r)=>a+r[k],0)
+  const sum=k=>list.reduce((a,r)=>a+r[k],0),kicks=list.reduce((a,r)=>a+(r.kicks||0),0)
   const pct=(a,b)=>sum(b)?Math.round(100*sum(a)/sum(b))+'%':'n/a'
   const cleanest=list.toSorted((a,b)=>b.clean-a.clean)[0]
   const timed=list.map(x=>x.extension).filter(Number.isFinite).toSorted((a,b)=>a-b)
@@ -345,11 +352,11 @@ export class Book{
   put('recapTag','Session '+e.n+' / 40   ·   '+pretty(sum('ms'))+' active   ·   '+label)
   put('recapTitle',s.champion?'Champion':last.vs?({win:'You win',draw:'A draw',loss:'Decision lost'})[last.result]:'Camp done')
   put('recapOutcome',last.vs?opponent(last.vs).name+'  ·  '+last.us+' to '+last.them+(last.purse?'   /   +'+money(last.purse):''):last.success+' of '+last.played+' training targets')
-  grid('summaryStats',[[sum('thrown'),'Thrown'],[pct('landed','thrown'),'Landed'],[sum('clean'),'Clean'],[pct('guarded','attacks'),'Defended'],[sum('counters'),'Counters'],[timed.length?'~'+Math.round(timed[Math.floor(timed.length/2)]/10)*10+' ms':'n/a','Extension']])
-  $('roundPips').replaceChildren(...list.map((r,i)=>{
-   const chip=node('span',String(i+1),r.won?'made':'missed')
-   chip.title=roundRow(r,i);return chip
-  }))
+  grid('summaryStats',[[sum('thrown'),'Thrown'],...(kicks?[[kicks,'Kicks']]:[]),[pct('landed','thrown'),'Landed'],[sum('clean'),'Clean'],[pct('guarded','attacks'),'Defended'],[sum('counters'),'Counters'],[timed.length?'~'+Math.round(timed[Math.floor(timed.length/2)]/10)*10+' ms':'n/a','Extension']])
+  const {chips,total}=nightStars(list,s.reports)
+  chips.forEach((chip,i)=>{chip.title=roundRow(list[i],i)})
+  $('roundPips').replaceChildren(...chips)
+  $('recapStars').replaceChildren(...total?[total]:[])
   const {earned,last:stamps}=progress(s)
   $('recapKit').hidden=!earned.length&&!stamps.size
   put('recapKit',earned.length?'New in your locker   /   '+earned.map(a=>a.label).join(' · '):stamps.size+' of '+skills.length+' skills this session   /   See Locker for progress')
@@ -361,6 +368,6 @@ export class Book{
 }
 export function roundRow(r,i){
  const head=r.kind==='fight'?opponent(r.vs).name:work[r.focus]?.label||r.kind
- const outcome=scored(r)?(r.won?'won  ':'lost  ')+roundPoints(r).join(' / ')+'  ·  '+ruling(r,true):r.value+' / '+r.goal+(r.needMoves?' · '+r.evades+' / '+r.needMoves+' evades':'')
+ const outcome=scored(r)?(r.won?'won  ':'lost  ')+roundPoints(r).join(' / ')+'  ·  '+ruling(r,true):r.value+' / '+r.goal+(r.needMoves?' · '+movesLine(r):'')
  return (i+1)+'. '+head+(r.level?'  ·  '+levelNames[r.level]:'')+(r.form?'  ·  '+sourceNames[r.form.input]:'')+'  ·  '+outcome+(r.pad?'  ·  '+padProgress(r.pad):'')+'  ·  '+r.clean+' clean of '+r.thrown+' thrown'+(r.braced?'  ·  '+r.braced+' braced':'')+'  ·  '+r.head+' head, '+r.chest+' chest, '+r.body+' body  ·  '+r.guarded+' of '+r.attacks+' defended  ·  '+(r.extension?'~'+Math.round(r.extension/10)*10+' ms ('+r.timed+' timed)':'No clear timing')
 }

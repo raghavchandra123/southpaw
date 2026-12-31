@@ -1,8 +1,14 @@
-import {room,audience,floors} from './venues.js'
-import {trainingMap,paintEquipment} from './equipment.js?v=49'
-import {glovePosition} from './gloves.js?v=50'
-import {opponent,palettes} from './fighters.js'
-import {arenaTargets} from './aim.js'
+import {room,audience,floors} from './venues.js?v=60'
+import {trainingMap,paintEquipment} from './equipment.js?v=60'
+import {glovePosition} from './gloves.js?v=60'
+import {paintStars} from './star-art.js?v=60'
+import {opponent,palettes,vermilion} from './fighters.js?v=60'
+import {arenaTargets} from './aim.js?v=60'
+import {breathless,heave} from './winded.js?v=60'
+import {snap,sway} from './jolt.js?v=60'
+import {drawFingers,drawFloor,drawDazed} from './count-art.js?v=60'
+import {paintLegs,paintCall,knockBack,thighs} from './kick-art.js?v=60'
+import {shove} from './kick-motion.js?v=60'
 // Original vector artwork for Southpaw. Logical viewport height is 900 units.
 // The arena is rendered once per view size. Only the articulated fighters,
 // dust, hit marks and camera motion need to be redrawn every frame.
@@ -12,6 +18,7 @@ const {sin,cos,PI,atan2,hypot,max,min}=Math
 const cap=n=>min(1,max(0,n)),ease=n=>cap(n)**2*(3-2*cap(n))
 const pulse=(age,rise,fall)=>age>=0?ease(age/rise)*(1-ease((age-rise)/fall)):0
 const impactPower=n=>Number.isFinite(n)?cap(n):1
+const torsoHit=zone=>zone==='body'||zone==='chest'
 function painter(c){
  c.lineCap='round';c.lineJoin='round'
  const start=(x=0,y=0,s=1,b=s,q=0)=>{c.save();c.translate(x,y);if(q)c.rotate(q);c.scale(s,b)}
@@ -313,7 +320,6 @@ function face(p,t,flinch,low){
  if(low)path('M43 23L41 41L45 47L47 41ZM-30 -59L-31 -49L-28 -48Z',bone)
 }
 
-const vermilion=['#c73522','#491426','#8a1c24','#ff5929','#ffb146']
 // Both gloves use the same construction, with the thumb on the inside.
 // The player sees the back of the glove. Rook shows more knuckle on impact.
 function glove(p,x,y,side,scale,angle,pov=false,forward=0){
@@ -440,7 +446,7 @@ function boxingArm(p,side,F){
  let ex=side*(181+side*9-10*near+drops*47+wind*(45+72*arc)+attack*(5+arc*119)-coil*77-upper*38+retreat*36-tuck*36)
  let ey=182+rock*7+drops*27-wind*(45+82*arc)-attack*(190+arc*90)+retreat*13-shield*24-tuck*21+low*68+coil*84+upper*89
  let x=side*(126-9*near+drops*72+rock*6+wind*(35+134*arc)-other*27-attack*(82+arc*65)-coil*89-upper*32+retreat*84-shield*37-tuck*(18+drops*24))
- let y=-81+side*12+13*near+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69+coil*224+upper*(91-125*attack)-other*12+retreat*191-shield*34+tuck*(42-drops*68)
+ let y=-81+side*12+13*near+rock*9+drops*206+wind*(-43+26*arc)-attack*45+low*174+attack*F.low*69+coil*224+upper*(91-125*attack)-other*12+retreat*191-shield*34+tuck*(42-drops*68)+F.gas*44*(1-wind)*(1-attack)
  const a=-.22*side+twist*.11+rock*.055+side*(drops*.22+wind*.61-attack*(.16+arc*.94)-rising*1.04+retreat*.62-shield*.06)
  const size=1.1+side*.04+.115*near+attack*1.35-wind*.06-drops*.1+shield*.04
  if(F.contact){
@@ -476,7 +482,7 @@ function boxingArm(p,side,F){
   p.glow(0,-4,172,F.rising?'#d670ffed':F.low?'#42e2f3dc':arc>.5?'#ff5437d0':'#ffb547dc')
   end()
  }
- F.targets.arm(p.c,{side,sx,sy,ex,ey,cuffX,cuffY,x,y,size,a,attack})
+ F.targets.arm(F.still,{side,sx,sy,ex,ey,cuffX,cuffY,x,y,size,a,attack})
  glove(p,x,y,side,size,a,false,attack)
  if(wind>.015){
   // Rim light follows the glove instead of a floating marker.
@@ -497,7 +503,7 @@ function fighter(p,s,F){
  const {start,end,shape}=p
  const tired=F.fatigue
  const sway=(sin(t*.0036)*17+cos(t*.0061)*6+sin(t*.00171)*25)*(1-.55*blast)
- const bob=sin(t*.008)*7+sin(t*.0043)*5+(tired*13)*(1+sin(.01*t))
+ const bob=sin(t*.008)*7+sin(t*.0043)*5+(tired*13)*(1+sin(.01*t))+F.groggy*(12+14*sin(t*.0067))+heave(t,F.gas)
  const recoil=flinch*blow
  const shift=17*(F.dropR-F.dropL)+57*recoil+delivery*(36*prep-24*blast)+14*stagger*blow+9*fold*blow
  const zoom=1+.012*sin(t*.006)+blast*.094-flinch*.084-stagger*.035+(pressure-.52)*.22-.04*fold
@@ -505,23 +511,46 @@ function fighter(p,s,F){
  const breadth=zoom*build
  const height=zoom*(1-.06*fold)*(1-.002*dip)
  const headX=-6-8*F.stance+F.roll+sin(t*.0036)*8+24*recoil+14*(F.dropR-F.dropL)+delivery*(26*prep-27*blast)
- const headY=-129+dip+sin(t*.009)*3-flinch*29+blast*4+stagger*21+18*fold
- const cx=sway+shift+F.footwork,cy=445+p.boxer.height+bob+flinch*9+down*624+prep*11+F.low*(prep+blast)*52+F.rising*(prep*49-blast*22)+(1-zoom)*105+17*fold
- const turn=.025*sin(t*.004)+twist*.03+recoil*.1+down*.57+stagger*.091*blow+.024*fold*blow
+ const headY=-129+dip+sin(t*.009)*3-flinch*29+blast*4+stagger*21+18*fold+heave(t-90,F.gas)*.6
+ const cx=sway+shift+F.footwork,cy=445+p.boxer.height+bob+flinch*9+down*624-F.flat*290+prep*11+F.low*(prep+blast)*52+F.rising*(prep*49-blast*22)+(1-zoom)*105+17*fold
+ const turn=.025*sin(t*.004)+twist*.03+recoil*.1+down*.57+F.flat*.62+stagger*.091*blow+.024*fold*blow
  F.targetX=cx+breadth*headX*cos(turn)-height*headY*sin(turn)
  F.targetY=cy+height*headY*cos(turn)+breadth*headX*sin(turn)
+ // A huge hit throws the whole figure back. The scoring map reads through
+ // F.still, which takes that throw out again.
+ const {c}=p,{back,fold:bent}=F.shove,rest=F.jolt||back?c.getTransform():null
+ if(F.jolt){
+  c.translate(cx+30*blow*F.jolt,900)
+  c.rotate(.05*blow*F.jolt)
+  c.scale(1-.05*F.jolt,1-(torsoHit(F.zone)?.085:.05)*F.jolt)
+  c.translate(-cx,-900)
+ }
+ if(back)knockBack(c,cx,cy,blow,F.shove)
+ const undo=rest?.multiply(c.getTransform().inverse())
+ F.still=undo?{canvas:c.canvas,getTransform:()=>undo.multiply(c.getTransform())}:c
  start(cx,cy,breadth,height,turn)
- F.targets.torso(p.c,twist)
+ F.targets.torso(F.still,twist)
+ if(back)thighs(p,p.boxer.skin)
  torso(p,twist)
  start(headX,headY,1.12*jaw/Math.sqrt(build),1.12*(1.36-.36*jaw),-.057+twist*.08+recoil*.29+sin(t*.0041)*.043)
- F.targets.head(p.c)
- face(p,t,flinch+.52*fold,s.hp<.34)
+ F.targets.head(F.still)
+ if(F.jolt&&!torsoHit(F.zone)){
+  c.translate(14*blow*F.jolt,88)
+  c.rotate(.34*blow*F.jolt)
+  c.translate(0,-92-4*F.jolt)
+ }
+ if(bent){c.translate(0,34*bent);c.scale(1+.07*bent,1+.07*bent)}
+ if(F.groggy)c.rotate(.12*F.groggy*sin(t*.0052))
+ drawDazed(p,t,F.groggy,false)
+ face(p,t,max(flinch+.52*fold,F.jolt,bent,F.flat,F.groggy>.6?.3:0),s.hp<.34)
+ breathless(p,t,max(F.gas,bent))
+ drawDazed(p,t,F.groggy,true)
  end()
  if(flinch>.12&&F.power>.52){
   start(headX,headY,blow,1)
   p.c.globalAlpha=cap(flinch*1.2)
-  for(let k=0;k<18*F.power;k++){
-   const x=94+F.spray*(114+cos(k*5)*80)
+  for(let k=0;k<18*F.power+(F.huge?20:0);k++){
+   const x=94+F.spray*(114+cos(k*5)*80)*(F.huge?1.5:1)
    const y=sin(k*31.8)*(x*.72)+F.spray**2*65
    const l=(11+sin(4.4*k)*7)*(1-F.spray*.7)
    shape([x,y,x+6,y-5,x+l,y-6+y*.052],k%3?bone:'#85bfba')
@@ -535,7 +564,7 @@ function fighter(p,s,F){
  if(e?.anchor&&!e.blocked&&e.zone!=='miss'&&age>0&&age<186){
   const q=F.targets.resolve(e.anchor)
   if(q){
-   const m=p.c.getTransform(),r=p.c.canvas.height/900
+   const m=F.still.getTransform(),r=p.c.canvas.height/900
    const u=(q.x+F.targets.width/2)*r-m.e,v=q.y*r-m.f,d=m.a*m.d-m.c*m.b
    F.contact={x:(m.d*u-m.c*v)/d,y:(m.a*v-m.b*u)/d,
     k:ease(age/54)*(1-ease((age-86)/100))}
@@ -550,8 +579,9 @@ function fighter(p,s,F){
 
 // A tight starburst for glove contact, edged in cool blue on a shield.
 // It is attached to the point of contact throughout the motion.
-function contact(p,x,y,block,phase,side,weight,power=1){
+function contact(p,x,y,block,phase,side,weight,power=1,level){
  if(phase<=0||phase>=1)return
+ if(level==='touch'){tap(p,x,y,phase);return}
  const {start,end,shape,glow}=p
  const span=1-(1-phase)**2
  const radius=(block?134:202)*(1+.22*weight)
@@ -571,6 +601,35 @@ function contact(p,x,y,block,phase,side,weight,power=1){
    shape([tx,ty-7,tx+3,ty,tx,ty+9,tx-5,ty],bone)
   }
  }
+ end()
+}
+
+function tap(p,x,y,phase){
+ const {c,start,end,oval}=p
+ start(x,y)
+ c.globalAlpha=(1-phase)*.8
+ c.strokeStyle='#cfe3ff';c.lineWidth=5*(1-phase)+1
+ c.beginPath();c.arc(0,0,24+38*phase,0,2*PI);c.stroke()
+ oval(0,0,15*(1-phase),15*(1-phase),'#e8f1ff')
+ end()
+}
+
+// A huge one opens past the glove and takes its time to clear.
+function burst(p,x,y,age){
+ const {c,start,end,shape,glow}=p
+ const phase=age/420
+ if(phase<=0||phase>=1)return
+ const open=1-(1-phase)**3
+ start(x,y)
+ c.globalAlpha=(1-phase)**1.2
+ glow(0,0,270,'#fff3c4a8','#ff7a2a00')
+ for(let j=0;j<16;j++){
+  const q=2*PI*j/16+.17*sin(j*17),a=sin(q),b=cos(q)
+  const from=70+190*open,to=from+(1-phase)*(150+90*sin(j*5.3)),k=(1-phase)*(j%2?18:9)
+  shape([a*from-b*k,b*from+a*k,a*to,b*to,a*from+b*k,b*from-a*k],j%2?'#fff7d2':'#ff6a2b')
+ }
+ c.strokeStyle='#fff7d2';c.lineWidth=16*(1-phase)
+ c.beginPath();c.arc(0,0,60+250*open,0,2*PI);c.stroke()
  end()
 }
 
@@ -605,7 +664,7 @@ function povArm(p,F,side,w){
  const readyX=homeX+(side*139-homeX)*block
  const readyY=homeY+(407-homeY)*block
  const x=readyX+(targetX-readyX)*strike+side*arc*(hook?115:upper?-131:-26)
- const y=readyY+(targetY-readyY)*strike+arc*(hook?-201:upper?88:-14)
+ const y=readyY+(targetY-readyY)*strike+arc*(hook?-201:upper?88:-14)+470*F.floor
  if(strike>.006||block>.05||tracking>0){
   // Anchor the forearm to the cuff rather than the screen corner. The
   // elbow swings horizontally through a hook and stays tight on an uppercut.
@@ -669,7 +728,7 @@ function background(canvas,W,H,w,place){
 
 // Save the drawing parameters only. A replay does not rerun detection or
 // store canvas pixels, camera frames or a mutable rendering context.
-const motionKeys=['delivery','isHook','isBody','rising','arc','pressure','stagger','blast','prep','dl','dr','pl','pr','ko','duck','dx','pose','step','roll','stance']
+const motionKeys=['delivery','isHook','isBody','rising','arc','pressure','stagger','blast','prep','dl','dr','pl','pr','ko','duck','dx','pose','step','roll','stance','gas']
 export function drawnFrame(canvas,state){
  const scene=scenes.get(canvas)
  if(!scene||scene.last!==state.t)return null
@@ -679,8 +738,8 @@ export function drawnFrame(canvas,state){
  for(const side of ['left','right']){
   const q=state.contacts?.[side]
   if(!q)continue
-  const {x,y,anchor,blocked,zone,power,pad,missDirection}=q
-  contacts[side]={x,y,anchor,blocked,zone,power,pad,missDirection}
+  const {x,y,anchor,blocked,zone,power,level,pad,missDirection}=q
+  contacts[side]={x,y,anchor,blocked,zone,power,level,pad,missDirection}
  }
  return {...state,motion,contacts,guard:state.guard?.slice(),opponentGuard:state.opponentGuard?.slice()}
 }
@@ -730,12 +789,13 @@ export function paintRing(canvas,s={}){
  const arc=lerp('arc',scene.isHook?1:0,41)
  const pressure=lerp('pressure',active?cap(s.pressure??.52):.52,183)
  const fatigue=active?cap(1-(s.opponentStamina??100)*.01):0
+ const gas=lerp('gas',active&&s.winded?1:0,210)
  const stagger=lerp('stagger',active&&s.phase==='stagger'?1:0,81)
  const covered=pulse(s.covered,45,204)
  const reaction=pulse(s.hit-38,31,287)*(.14+.86*power)
- const torsoHit=zone==='body'||zone==='chest'
- const flinch=torsoHit?0:reaction,hurt=pulse(s.hurt,43,307)
- const fold=torsoHit?reaction*(zone==='body'?1:.58):0
+ const folded=torsoHit(zone)
+ const flinch=folded?0:reaction,hurt=pulse(s.hurt,43,307)
+ const fold=folded?reaction*(zone==='body'?1:.58):0
  const block=pulse(s.block,37,254)
  const incoming=atk?ease((progress-.76)/.24):0
  const evade=pulse(s.evade,20,155)
@@ -751,7 +811,7 @@ export function paintRing(canvas,s={}){
  // glove sits closer to the player, with the rear hand by the cheek.
  const stance=lerp('stance',s.lead==='left'?-1:s.lead==='right'?1:0,145)*(1-blast)
  const twist=delivery*(blast-prep*.96)+(dropR-dropL)*.59+sin(t*.004)*.35+stance*.28
- const down=lerp('ko',s.ko?1:0,s.ko?333:94)
+ const down=lerp('ko',s.fall??(s.ko?1:0),s.fall!=null?40:s.ko?333:94)
  const duck=lerp('duck',s.duck?1:0,60),dx=lerp('dx',min(1,max(-1,s.lean||0)),59)
  const pose=lerp('pose',lobby?1:0,117)
  const swing=(side,age,style)=>{
@@ -759,8 +819,9 @@ export function paintRing(canvas,s={}){
   return {age,style:style||'straight',strike:punchMotion(age)}
  }
  const left=swing(-1,s.leftPunch,s.leftStyle),right=swing(1,s.rightPunch,s.rightStyle)
+ const huge=s.hitLevel==='huge',calm=!!scene.reduce?.matches,kicked=s.hitLimb==='foot',thrown=huge&&!kicked&&!calm,jolt=thrown?snap(s.hit-38):0
  const F={t,stance,gloves:s.gloves,rising:scene.rising?1:0,footwork:lerp('step',active?s.stepX||0:0,163),roll:lerp('roll',active?s.slipX||0:0,100),low:scene.isBody?1:0,arc,blast,flinch,fold,power,hurt,hand,blow,twist,prep,block,down,duck,dropL,dropR,leftUp,rightUp,
-   spray:cap((s.hit??9999)/346),left,right,pressure,delivery,stagger,covered,fatigue}
+   spray:cap((s.hit??9999)/346),groggy:s.groggy||0,flat:s.fall==null?0:cap((s.fall-.55)/.45),floor:s.floor?.tilt||0,huge,zone,jolt,shove:shove(kicked&&!calm?s.hit-30:-1,s.hitLevel,power),left,right,pressure,delivery,stagger,covered,fatigue,gas}
  const shake=flinch*3.8+fold*1.6+hurt*10+block*4+covered*1.8
  const trans=scene.reduce?.matches?0:1
  const offsetX=trans*(shake*sin(t*.091)-dx*83),offsetY=trans*(shake*cos(t*.079)-duck*124+hurt*42)
@@ -774,10 +835,11 @@ export function paintRing(canvas,s={}){
   const y=((i*149-t*(.011+.007*sin(i)))%600+600)%600+123
   oval(x,y,i%3===0?1.7:1,1.2,'#ffe39472')
  }
+ if(s.stars)paintStars(c,w,s.stars,{hide:!!s.fingers,calm:!trans})
  const fit=min(1,w/735),x0=-pose*min(w*.23,max(0,(w-480)*.49))
  if(s.equipment&&!lobby){
   F.targets=trainingMap(w,t,s.equipment)
-  paintEquipment(p,F.targets,s)
+  paintEquipment(p,F.targets,s,thrown?{push:jolt,sway:sway(s.hit-38),side:blow}:kicked&&!calm?{push:F.shove.back,sway:sway(s.hit-30)*(huge?1.8:.7+.5*power),side:blow}:null)
   F.targetX=0;F.targetY=400
  }else{
   start(x0+offsetX,offsetY+(1-fit)*375,fit,fit,trans*hurt*.023)
@@ -786,15 +848,16 @@ export function paintRing(canvas,s={}){
   end()
  }
  const tx=F.targetX*fit+offsetX,ty=F.targetY*fit+offsetY+(1-fit)*375
+ if(s.kick&&!lobby)paintLegs(p,F.targets,s.kick,{calm})
  if(pose<.98){
   const x=offsetX*.34,y=offsetY*.19+pose*285
   for (const [key,strike] of [['left',left],['right',right]]){
    const event=s.contacts?.[key]
-   if(!event||strike.age<0||strike.age>=290)continue
+   if(!event||strike.age<0||strike.age>=(event.level==='huge'?463:290))continue
    const point=F.targets.resolve(event.anchor)??event
    if(!Number.isFinite(point.x)||!Number.isFinite(point.y))continue
    strike.aim={x:point.x-x,y:point.y-y}
-   strike.impact={...point,blocked:event.blocked,miss:event.zone==='miss',
+   strike.impact={...point,blocked:event.blocked,miss:event.zone==='miss',level:event.level,
     power:impactPower(event.power??(key===hitHand&&!event.blocked?power:1))}
   }
   F.targetX=tx-x
@@ -819,8 +882,9 @@ export function paintRing(canvas,s={}){
  if(!lobby&&s.contacts){
   for(const strike of [left,right]){
    const {impact,age}=strike
-   if(!impact||impact.miss||age<=43||age>=263)continue
-   contact(p,impact.x,impact.y,impact.blocked,(age-43)/220,strike===left?-1:1,strike.strike,impact.power)
+   if(!impact||impact.miss||age<=43)continue
+   if(impact.level==='huge')burst(p,impact.x,impact.y,age-43)
+   if(age<263)contact(p,impact.x,impact.y,impact.blocked,(age-43)/220,strike===left?-1:1,strike.strike,impact.power,impact.level)
   }
  }else if(!lobby){
   // Impact happens slightly after extension starts, near knuckle contact.
@@ -860,5 +924,8 @@ export function paintRing(canvas,s={}){
   end()
  }
  if(hurt>.08)rect(-w/2,0,w,900,'rgba(223,43,17,'+(hurt*.15)+')')
+ if(s.kick&&!lobby)paintCall(p,F.targets,s.kick,{calm})
+ if(s.floor)drawFloor(canvas,p,w,s.floor,scene.reduce?.matches)
+ if(s.fingers&&!lobby)drawFingers(p,w,s.fingers)
  return F.targets
 }

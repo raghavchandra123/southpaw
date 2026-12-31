@@ -1,53 +1,88 @@
-// Pair in a modal so gameplay never receives the scanner's camera.
-export function panel(title,hint){
- const d=document.createElement('dialog')
- d.className='pairUi'
- d.setAttribute('aria-label',title)
- function add(tag,text='',parent=d){
-  const node=document.createElement(tag)
-  if(text)node.textContent=text
-  parent.append(node)
-  return node
+import {picture} from './pair-art.js?v=60'
+import {keepNear} from './pair-link.js?v=60'
+export const words={
+ screen:{
+  code:['scan','Scan with your phone','Same Wi-Fi.'],
+  waiting:['openPhone','Open Southpaw on your phone','It connects by itself.'],
+  late:['openPhone','Open Southpaw on your phone','Or scan this with it.'],
+  offline:['wifi','Can’t connect yet','Check your Wi-Fi. Still trying.'],
+  blocked:['same','Same Wi-Fi?','Put both on it. Turn off any VPN.'],
+  linked:['connecting','Phone connected','Waiting for its camera…'],
+  tap:['camera','Tap Start camera','On your phone.'],
+  denied:['shut','Phone camera is blocked','Allow it on your phone.'],
+  busy:['shut','Phone camera is busy','Close other camera apps on your phone.'],
+  live:['stand','Pixel connected','Step back. Head to waist in view.'],
+  elsewhere:['tabs','Open in another tab','Click here to use this one.']
+ },
+ phone:{
+  scan:['scan','Scan the code on your Mac','Open Southpaw there first.'],
+  used:['used','That code was used','Scan the new one on your Mac.'],
+  replaced:['taken','Another phone took over','On your Mac, click “Pair a different phone”.'],
+  offline:['wifi','Can’t connect yet','Check your Wi-Fi. Still trying.'],
+  blocked:['same','Same Wi-Fi?','Put both on it. Turn off any VPN.'],
+  seeking:['connecting','Connecting…',''],
+  alone:['openMac','Open Southpaw on your Mac','Same Wi-Fi?'],
+  again:['scan','Scan the code again','Keep Southpaw open on your Mac.'],
+  other:['another','Use this new Mac?','Only if you just scanned its code.'],
+  linked:['camera','Connected','Phone upright. Head to waist in view.'],
+  starting:['camera','Starting camera…',''],
+  elsewhere:['sheets','Open in another tab','Tap here to use this one.'],
+  denied:['shut','Camera is blocked','Allow it in this site’s settings.'],
+  retry:['shut','Camera is busy','Trying again…'],
+  ask:['camera','Allow the camera','Tap Start camera, then Allow.'],
+  busy:['shut','Camera is busy','Close other camera apps, then tap.']
  }
- add('strong',title)
- const note=add('p',hint)
- const code=add('canvas')
- code.hidden=true
- const status=add('p','Creating a private link…')
- status.setAttribute('role','status')
- const actions=add('div')
- const button=(text,fn,parent=actions)=>{
-  const b=add('button',text,parent);b.type='button';b.onclick=fn;return b
+}
+async function draw(canvas,value){
+ const {QRCode}=await import('./qr-tools.js?v=60')
+ const opts={errorCorrectionLevel:'M',margin:3}
+ const width=(QRCode.create(value,opts).modules.size+6)*8
+ await QRCode.toCanvas(canvas,value,{...opts,width})
+ // The encoder sets inline dimensions in physical pixels. Keep the full
+ // bitmap for resolution, but let the page size it in CSS pixels.
+ canvas.style.removeProperty('width')
+ canvas.style.removeProperty('height')
+}
+// One picture or code, a few words, and the quiet way to change phones. The
+// address inside the code is private, so it is only ever drawn.
+export function card(node,{replace,keep}={}){
+ const add=(tag,name,parent=node)=>{
+  const e=document.createElement(tag)
+  e.className=name
+  parent.append(e)
+  return e
  }
- const cancel=button('Cancel',()=>d.close())
- document.body.append(d)
- d.showModal()
- let clean
- d.onclose=()=>{clean?.();d.remove()}
- async function draw(value){
-  const {QRCode}=await import('./qr-tools.js')
-  const opts={errorCorrectionLevel:'L',margin:4}
-  const width=(QRCode.create(value,opts).modules.size+8)*8
-  await QRCode.toCanvas(code,value,{...opts,width})
-  // The encoder sets inline dimensions in physical pixels. Keep the full
-  // bitmap for resolution, but let the dialog size it in CSS pixels.
-  code.style.removeProperty('width')
-  code.style.removeProperty('height')
-  code.hidden=false
+ node.classList.add('pairCard')
+ node.replaceChildren()
+ const art=add('div','pairPicture'),code=add('canvas','pairCode'),side=add('div','pairWords')
+ const title=add('strong','',side),hint=add('p','',side),other=add('button','pairOther',side)
+ code.setAttribute('role','img')
+ code.setAttribute('aria-label','Code for your phone')
+ title.setAttribute('role','status')
+ other.type='button'
+ let drawn=null,shown=null
+ // The browser wipes a canvas when it loses its graphics process.
+ code.addEventListener('contextrestored',()=>{if(drawn)void draw(code,drawn)})
+ return {
+  code,
+  async show({phase,url,back}){
+   const step=phase==='waiting'&&url?'late':phase
+   node.dataset.phase=phase
+   if(shown!==step){
+    shown=step
+    const [name,say,more]=words.screen[step]
+    art.innerHTML=picture(name)
+    title.textContent=say
+    hint.textContent=more
+   }
+   other.textContent=back?'Keep my phone':'Pair a different phone'
+   other.onclick=back?keep:replace
+   other.hidden=!replace||!back&&['code','offline','elsewhere'].includes(phase)
+   code.hidden=!url
+   art.hidden=phase==='code'
+   if(url&&url!==drawn){drawn=url;await draw(code,url)}
+  }
  }
- function manual(text,value){
-  const details=add('details')
-  add('summary',text,details)
-  const box=add('textarea','',details)
-  box.readOnly=true;box.value=value;box.setAttribute('aria-label',text)
-  button('Copy',async()=>{
-   try{await navigator.clipboard.writeText(value);status.textContent='Copied. Keep this private until connected.'}
-   catch{box.focus();box.select();status.textContent='Copy the selected code.'}
-  },details)
-  return details
- }
- return {d,button,cancel,add,actions,code,manual,draw,note,status,
-  set onClose(f){clean=f},done(){clean=null;d.close()}}
 }
 export function socket(role){
  let dc
@@ -63,7 +98,10 @@ export function socket(role){
     if(typeof e.data!=='string'||e.data.length>120000)return
     let m
     try{m=JSON.parse(e.data)}catch{return}
-    if(incoming.includes(m?.type))this.onmessage?.(e)
+    if(!incoming.includes(m?.type))return
+    if(!m.rtc)return this.onmessage?.(e)
+    const rtc=keepNear(m.rtc)
+    if(rtc)this.dispatch({...m,rtc})
    }
   },
   send(raw){

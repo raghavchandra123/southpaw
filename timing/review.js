@@ -1,7 +1,7 @@
-import {visible} from './visible.js'
-import {alignedTiming} from './alignment.js'
-import {stretchEstimate} from './stretch.js'
-import {durationMs} from './estimate.js'
+import {visible} from './visible.js?v=60'
+import {alignedTiming} from './alignment.js?v=60'
+import {stretchEstimate} from './stretch.js?v=60'
+import {durationMs} from './estimate.js?v=60'
 
 // Extension duration is a distinct measurement from image-plane speed.
 // This readout has no access to damage, hit geometry or opponent state.

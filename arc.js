@@ -1,5 +1,6 @@
-import {highHook} from './high-hook.js'
-import {uncertain,bodyTurn,folded,stretched,rollCover} from './quiet.js'
+import {highHook} from './high-hook.js?v=60'
+import {uncertain,bodyTurn,folded,stretched,rollCover} from './quiet.js?v=60'
+import {least} from './body-scale.js?v=60'
 // A side-on jab can emerge from behind the torso with modest wrist
 // confidence. Require the elbow to rise toward the fist, and the visible
 // forearm to shorten while the wrist stays out beyond its own shoulder.
@@ -10,7 +11,7 @@ function opening(history,i,a,b){
  const z=history.at(-1),p=z.arms[i]
  if(!p||p.ez3<.16||p.zf<.17||bodyTurn(history)||stretched(history)||rollCover(history,i,a))return false
  return history.some(r=>{
-  const dt=z.t-r.t,q=r.arms[i],w=Math.max(.06,r.w,z.w)
+  const dt=z.t-r.t,q=r.arms[i],w=Math.max(least(.06,z),r.w,z.w)
   return dt>=60&&dt<=205&&q.vis>.4&&q.ev>.38&&q.v-p.v>.21*w&&
    q.forearm-p.forearm>.13*w&&p.reach-q.reach>.045&&p.u>.26*w
  })
@@ -37,8 +38,8 @@ export function transverse(history,i,a,b){
  if(crossing(history,i,a,b))return 'hook'
  if(opening(history,i,a,b))return 'straight'
  if(!(a.q>.16&&a.q>2*b.q&&a.vis>.68&&a.ev>.52&&a.speed>2.9&&a.speed<18))return
- const z=history.at(-1),p=z.arms[i],h=p.hrough-.02
- if(!(h>.085&&h<.60&&p.ny>-.25*h&&p.ny<.5*h))return
+ const z=history.at(-1),p=z.arms[i],h=p.hrough-least(.02,z)
+ if(!(h>least(.085,z)&&h<.60&&p.ny>-.25*h&&p.ny<.5*h))return
  const sweep=a.speed<8.5&&a.q<.5&&p.depth>-.3&&a.cover&&a.vis>.92&&a.ev>.9&&p.u>.15*h&&p.v<.10*h&&p.x<-.06*h&&p.zf>.24
  const far=a.shift<.48&&p.depth<-.25&&p.x>.40*h&&p.u>.2*h&&p.v<.19*h&&p.reach>.85
  if(!(sweep||far)||uncertain(history,i,a)||bodyTurn(history)||folded(history,i,a)||stretched(history)||rollCover(history,i,a))return

@@ -1,13 +1,15 @@
-import {idleReach} from './idle-reach.js'
-import {bodyFrame,bodyDrive} from './drive.js'
-import {guardFrame} from './guard-axis.js'
-import {wristRay} from './wrist-ray.js'
-import {turnLimit,turnWidth} from './turn.js'
-import {reviewStyle} from './timing/review-style.js'
-import {fistSample,projected} from './timing/projected.js'
-import {SpeedReview,timingEstimate} from './timing/review.js'
-import {powerLimit,sustained,returnStroke,extendedReach,slowDescent} from './quality.js'
-import {elbowSpread} from './spread.js'
+import {idleReach} from './idle-reach.js?v=60'
+import {bodyFrame,bodyDrive} from './drive.js?v=60'
+import {guardFrame} from './guard-axis.js?v=60'
+import {wristRay} from './wrist-ray.js?v=60'
+import {turnLimit,turnWidth} from './turn.js?v=60'
+import {reviewStyle} from './timing/review-style.js?v=60'
+import {fistSample,projected} from './timing/projected.js?v=60'
+import {SpeedReview,timingEstimate} from './timing/review.js?v=60'
+import {powerLimit,sustained,returnStroke,extendedReach,slowDescent} from './quality.js?v=60'
+import {elbowSpread} from './spread.js?v=60'
+import {steepness,usableTilt} from './level.js?v=60'
+import {sizeOf} from './body-scale.js?v=60'
 // Measure the visible path in shoulder widths. Never treat inferred monocular
 // depth as a ruler. Each hand has its own launch and recovery state.
 const unit=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
@@ -15,8 +17,8 @@ const median=(v,p=.5)=>v.length?v.slice().sort((a,b)=>a-b)[Math.floor((v.length-
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const armDist=(a,b)=>dist(a,b)+.48*dist(a.e,b.e)
 const xy=(p,i,k)=>({x:p[i][0],y:p[i][1]/k})
-function sample(f,minWidth=.04,allowTurn=false){
- const {t,p,aspect:k=1}=f
+function sample(f,normal=.04,allowTurn=false){
+ const {t,p,aspect:k=1}=f,size=sizeOf(f),minWidth=normal*size
  if(!p||![0,11,12].every(i=>p[i]?.slice(0,2).every(Number.isFinite))||!Number.isFinite(t)||!(k>0))return
  const l=xy(p,11,k),r=xy(p,12,k),n=xy(p,0,k)
  const mid={x:(l.x+r.x)/2,y:(l.y+r.y)/2},w=dist(l,r)
@@ -47,10 +49,10 @@ function sample(f,minWidth=.04,allowTurn=false){
  if(!turned&&Math.abs(l.y-r.y)<.15*w&&Math.abs(n.x-mid.x)<.23*w&&[0,7,8,11,12,23,24].every(i=>p[i]?.[3]>.50&&f.world?.[i]?.length>=3)){
   const span=dist(xy(p,7,k),xy(p,8,k))
   const axis=[0,1,2].map(j=>f.world[23][j]+f.world[24][j]-f.world[11][j]-f.world[12][j])
-  if(span>.01&&Math.hypot(...axis)>.1)neutral={yaw:(f.world[11][2]-f.world[12][2])/Math.max(.03,f.world[11][0]-f.world[12][0]),torso:((p[23][1]+p[24][1])/(2*k)-mid.y)/w,ears:-tilt*w/span,slope:axis[2]/Math.hypot(...axis)}
+  if(span>.01*size&&Math.hypot(...axis)>.1)neutral={yaw:(f.world[11][2]-f.world[12][2])/Math.max(.03,f.world[11][0]-f.world[12][0]),torso:((p[23][1]+p[24][1])/(2*k)-mid.y)/w,ears:-tilt*w/span,slope:axis[2]/Math.hypot(...axis)}
  }
  const hip=[23,24].every(j=>p[j]?.[3]>.55&&Number.isFinite(p[j][1]))?(p[23][1]+p[24][1])/(2*k):null
- return {t,w:width,mid,n,arms,neutral,hip,turned,body:bodyFrame(f),guardAxis:guardFrame(f)}
+ return {t,w:width,size,mid,n,arms,neutral,hip,turned,body:bodyFrame(f),guardAxis:guardFrame(f)}
 }
 // Measure a change in level in shoulder widths. Require agreement between
 // the hips, shoulders and face so a nod, a roll or an arm raised across
@@ -70,6 +72,13 @@ function levelChange(trail,z,w,onset){
  const bias=unit((Math.min(hips,shoulders)-.135)/.10)
  return unit(.65*shoulders+.35*hips,0,.63)*agree*bias
 }
+// Keep a punch open until the following picture would come this long after its
+// first signal: that is one more picture at 24 a second and three at 60.
+const SETTLE=58
+const further=(next,first)=>!!next&&next.reach>=first.reach-.065&&(next.visibility>.36||
+   first.turned&&first.visibility<.74&&next.sampled&&next.visibility>.33)&&
+  (next.excursion>first.excursion*1.04||next.reach>first.reach+.045)
+const pictureGap=trail=>median(trail.slice(-9).map((r,i,a)=>i?r.t-a[i-1].t:0).slice(1))
 export function toRing(aim,width=1600){
  const fit=Math.min(1,width/735)
  return {x:aim.x*244*fit,y:(324+aim.y*167)*fit+(1-fit)*375}
@@ -83,14 +92,21 @@ export class Shots {
   this.speedReview.turnTrail=this.turnTrail
   this.last=[-Infinity,-Infinity]
   this.pending=[]
-  this.neutral=[];this.pitch=0;this.lastTime=null
+  this.neutral=[];this.rows=[];this.pitch=0;this.lastTime=null
+ }
+ // The punches still open, as far as the picture at t shows them.
+ open(t){
+  return this.pending.filter(s=>s.measured===t).map(s=>{
+   const e={...s.event,...s.best,timing:{triggerMs:s.time},measuredAt:t}
+   return {...e,drive:bodyDrive(s.first.turned?this.turnTrail:this.trail,s.i,e)}
+  })
  }
  // Finish a strike on the best available sample before a camera
  // interruption, manual pause or the bell. A flush is idempotent.
  flush(reason='interrupt'){
   return this.pending.splice(0).map(s=>{
-   const limit=turnLimit(s.event,s.first)
-   return {...s.event,...s.first,...(limit?{limit}:{}),timing:{triggerMs:s.time,initialMs:null},
+   const limit=turnLimit(s.event,s.best)
+   return {...s.event,...s.best,...(limit?{limit}:{}),timing:{triggerMs:s.time,initialMs:null},
     sampleDelay:s.measured-s.time,measuredAt:s.measured,earlyResolution:reason}
   })
  }
@@ -114,34 +130,38 @@ export class Shots {
   if(z)this.turnTrail.push(z)
   if(z&&!z.turned&&this.trail.at(-1)?.t!==t){
    this.trail.push(z)
+   const measured=usableTilt(f.tilt),row=z.mid.y*(f.aspect||1)
    if(z.neutral){
+    this.rows.push(row)
+    if(this.rows.length>90)this.rows.shift()
     this.neutral.push(z.neutral)
     if(this.neutral.length>25)this.neutral.shift()
-    if(this.neutral.length>=12){
+    if(this.neutral.length>=12&&!measured){
      const ears=median(this.neutral.map(a=>a.ears)),slope=median(this.neutral.map(a=>a.slope))
      const next=Math.min(unit((.14-ears)/.08),unit((-.08-slope)/.17),unit(-1.3*slope+.98*unit(median(this.neutral.map(a=>a.torso))-1.42)))
      this.pitch=this.neutral.length===12?next:.9*this.pitch+.1*next
     }
    }
+   if(measured)this.pitch=steepness(f.tilt,this.rows.length?median(this.rows):row,f.aspect||1)
   }
   for(const path of [this.trail,this.turnTrail]){
    while(path.length&&t-path[0].t>1600)path.shift()
   }
   const settled=[]
+  const gap=pictureGap(this.turnTrail)
   for(const s of this.pending.splice(0)){
    const dt=t-s.time
    const next=z&&(!z.turned||s.first.turned)&&dt<=(s.held?180:100)?this.measure(s.event,z,s.i,s.time,!!s.first.turned):null
-   const use=next&&next.reach>=s.first.reach-.065&&(next.visibility>.36||
-      s.first.turned&&s.first.visibility<.74&&next.sampled&&next.visibility>.33)&&
-    (next.excursion>s.first.excursion*1.04||next.reach>s.first.reach+.045)
-   const m=use?next:s.first
-   const measured=use?t:s.measured
+   const use=further(next,s.first)
+   if(use){s.best=next;s.measured=t}
+   if(z&&t-s.since+gap<SETTLE&&!pose.events.some(e=>e.hand===s.event.hand)){this.pending.push(s);continue}
+   const m=s.best,measured=s.measured
    // On a steep camera a bent elbow can look like a low contact
    // before a long straight reaches eye height. Wait at most once more.
    if(!s.held&&next&&dt<=90&&s.event.style==='straight'&&s.first.pitch>.38&&
       s.first.reach<.74&&s.first.aim.y>.40&&s.first.commitment<.48&&m.reach<.87&&
       !pose.events.some(e=>e.hand===s.event.hand)){
-    this.pending.push({...s,first:m,measured,held:true})
+    this.pending.push({...s,first:m,held:true,since:t})
     continue
    }
    const stroke=s.first.turned?this.turnTrail:this.trail
@@ -180,7 +200,7 @@ export class Shots {
    const canTurn=!z?.turned||(arm?.vis>.74||supported)&&arm.reach>.75&&(z.arms[i].h.y-z.n.y>-.35*z.w||Math.abs(z.arms[i].x)>1.1*z.w)
    const first=z&&canTurn&&this.measure(e,z,i,t)
    if(!first){settled.push({...e,commitment:0,speed:0,sampled:false,aim:{x:1.4,y:0}});continue}
-   this.pending.push({time:t,i,first,event:e,measured:t,previous:this.last[i]})
+   this.pending.push({time:t,since:t,i,first,best:first,event:e,measured:t,previous:this.last[i]})
    this.last[i]=t
    preview.push({...e,...first})
   }

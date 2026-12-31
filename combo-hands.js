@@ -1,9 +1,11 @@
 // Experimental streaming detector. Uses only the landmarks seen so far.
-import {Hands as Motion} from './tracking.js'
-import {Featurizer} from './livefilter/model.js'
-import {release,retract} from './livefilter/trace.js'
-import {Policy,evidence} from './combo-policy.js'
-import {Aux} from './combo-motion.js'
+import {Hands as Motion} from './tracking.js?v=60'
+import {Featurizer} from './livefilter/model.js?v=60'
+import {release,retract} from './livefilter/trace.js?v=60'
+import {Policy,evidence} from './combo-policy.js?v=60'
+import {Aux} from './combo-motion.js?v=60'
+import {strokeType} from './stroke-type.js?v=60'
+import {infill} from './infill.js?v=60'
 const names=['left','right']
 
 export class Hands extends Motion {
@@ -13,7 +15,7 @@ export class Hands extends Motion {
   this.policy=new Policy()
   this.aux=new Aux()
   this.waiting=[null,null]
-  if(this.last==null||!this.fx)this.fx=new Featurizer()
+  if(this.last==null||!this.fx){this.fx=new Featurizer();this.picture=null;this.spent=[-Infinity,-Infinity]}
  }
  classify(frame,x){return evidence(frame,x,this.fx.history)}
  update(frame){
@@ -22,8 +24,18 @@ export class Hands extends Motion {
    const old=this.prevState.r
    return {...old,events:[],guard:old.guard.slice()}
   }
+  const hits=this.policy.sides.map(s=>s.last)
   const pose=super.update(frame),events=[]
-  const input=Number.isFinite(t)?this.fx.update(frame):null
+  let input=null
+  if(Number.isFinite(t)){
+   const drawn=infill(this.picture,frame)
+   // A long hole also wipes the time of the last hit. A hand credited just
+   // before it is still finishing that punch, so do not credit it again.
+   if(drawn.length)this.spent=hits.map((last,i)=>last!==this.policy.sides[i].last&&this.picture.t-last<100?t+100:-Infinity)
+   for(const f of drawn)this.fx.update(f)
+   this.picture=frame
+   input=this.fx.update(frame)
+  }
   const triggers=[]
   for(const e of pose.events){
    const i=names.indexOf(e.hand)
@@ -38,7 +50,7 @@ export class Hands extends Motion {
   }
   const extra=pose.ready?this.aux.update(this.sides,t):null
   const x=pose.ready&&input?this.classify(frame,input):{t}
-  if(x.arms)for(let i=0;i<2;i++)Object.assign(x.arms[i],extra[i])
+  if(x.arms)for(let i=0;i<2;i++)Object.assign(x.arms[i],extra[i],t<this.spent[i]?{q:0}:null)
   if(x.arms){
    for(let i=0;i<2;i++){
     const pending=this.waiting[i]
@@ -67,8 +79,9 @@ export class Hands extends Motion {
    const shape=base?s.source:{type:'strike',hand:names[i],
     style:a.short||a.upper||a.tight?'uppercut':a.bodyHit||a.low||a.body&&!a.head?'body':'straight',
     strength:Math.max(.3,Math.min(1,.14+.25*a.burst+.04*a.speed))}
-   this.waiting[i]={base,style:shape.style,t,trace:base?null:release(this.fx.history,i,before[i])}
-   events.push({...shape,...(a.arc?{style:a.arc,arc:true}:{}),confidence:a.q,evidence:base?'combined':'pose'})
+   const style=shape.style==='body'?'body':strokeType(this.fx.history,i,this.fx.width)??shape.style
+   this.waiting[i]={base,style,t,trace:base?null:release(this.fx.history,i,before[i])}
+   events.push({...shape,style,...(a.arc?{style:a.arc,arc:true}:{}),confidence:a.q,evidence:base?'combined':'pose'})
    pose.guard[i]=false
   }
   pose.events=events

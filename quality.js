@@ -1,3 +1,4 @@
+import {least} from './body-scale.js?v=60'
 // Called only on settlement. The first visual response and punch count are
 // unaffected. A highly ambiguous motion can make contact without power.
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -68,7 +69,7 @@ export function powerLimit(trail,onset,i,shot){
 export function extendedReach(trail,onset,i,shot){
  if(!trail?.length||!Number.isFinite(onset)||!(shot?.visibility>.60&&shot.observations>=3))return null
  const t=trail.at(-1)
- if(!t?.arms?.[i]||!(t.w>.03&&t.t>onset&&t.t-onset<=180))return null
+ if(!t?.arms?.[i]||!(t.w>least(.03,t)&&t.t>onset&&t.t-onset<=180))return null
  const reliable=(q,j,path,maxGap)=>q.arms?.[i]?.vis>.6&&Number.isFinite(q.arms[i].reach)&&
    (!j||q.t>path[j-1].t&&q.t-path[j-1].t<=maxGap)
  const straight=shot.style==='straight'||shot.style==='body'
@@ -111,7 +112,7 @@ export function extendedReach(trail,onset,i,shot){
 export function slowDescent(trail,onset,i,shot){
  if(!(shot?.style==='body'&&shot.reach>.85&&shot.elbowTravel<.38&&shot.visibility>.72))return null
  const last=trail?.at(-1),w=last?.w
- if(!(w>.04&&last.t>onset&&last.t-onset<=110))return null
+ if(!(w>least(.04,last)&&last.t>onset&&last.t-onset<=110))return null
  const path=trail.filter(r=>r.t>=onset-460)
  if(path.length<6||last.t-path[0].t<350)return null
  const other=last.arms?.[1-i]
@@ -157,7 +158,7 @@ export function slowDescent(trail,onset,i,shot){
 export function sustained(trail,onset,i,shot){
  if(!(shot?.style==='body'&&shot.reach>.80&&shot.visibility>.78&&shot.elbowTravel<.36))return null
  const last=trail?.at(-1),w=last?.w
- if(!(w>.04&&last.t>onset&&last.t-onset<=150))return null
+ if(!(w>least(.04,last)&&last.t>onset&&last.t-onset<=150))return null
  const path=trail.filter(r=>r.t>=onset-460)
  if(path.length<6||last.t-path[0].t<350||!(last.arms?.[1-i]?.reach<.63))return null
  let end=0,high=-Infinity,low=Infinity,fast=0

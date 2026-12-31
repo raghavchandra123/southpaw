@@ -1,8 +1,9 @@
 // A checkpoint can fail (quota, permission or browser storage) after
 // the next workout round has already begun. Keep a temporary, local
 // copy of finished tracking in this tab. No retries to external storage.
-import {jsonWriter} from './tracking-pages.js?v=48'
-import {fullJournal} from './remote-journal.js?v=48'
+import {jsonWriter} from './tracking-pages.js?v=60'
+import {fullJournal} from './remote-journal.js?v=60'
+import {openPage} from './page-pack.js?v=60'
 
 const breathe = () => globalThis.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0))
 const maxRounds = 18
@@ -11,7 +12,7 @@ async function pack(meta, pages, clips) {
   const writer = jsonWriter(meta, clips, fullJournal)
   let last = performance.now()
   for (const page of pages) {
-    writer.add(page)
+    writer.add(await openPage(page))
     if (performance.now() - last > 4) {
       await breathe()
       last = performance.now()

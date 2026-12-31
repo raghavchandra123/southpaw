@@ -1,8 +1,8 @@
-import {trainingMap,training} from './equipment.js?v=49'
+import {trainingMap,training} from './equipment.js?v=60'
 // Replay collision geometry between camera frames without rerendering a fight.
 // v1 uses aim.js silhouettes. Keep that geometry with its version, and bump
 // the version before changing shapes, IDs or the chest boundary.
-import {arenaTargets} from './aim.js'
+import {arenaTargets} from './aim.js?v=60'
 
 const names=['trunk','ear-1','ear1','head',...['left','right'].flatMap(hand=>
   ['Upper','Shoulder','Elbow','Fore','Cuff','Tape','Thumb',''].map(part=>hand+part))]
@@ -53,7 +53,7 @@ function baseMap(width,t){
 export function restore(saved){
   if(saved==null)return null
   const {v,t,width,radius,layers}=saved
-  if(v===2||v===3||v===4&&saved.kind==='pair'){
+  if(v===2||v===3||v===4&&saved.kind==='pair'||v===6&&saved.kind!=='bag'){
     const {kind,time,swing,pattern,seq}=saved
     if(!training.has(kind)||![width,t,time,swing,pattern,seq].every(Number.isFinite)||width<=0||
       !Number.isSafeInteger(pattern)||pattern<0||!Number.isSafeInteger(seq)||seq<0||time<0)invalid()

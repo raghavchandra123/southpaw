@@ -1,6 +1,6 @@
-import {contactFrame,focusContact} from './contact.js?v=49'
-import {drawnFrame,paintRing} from '../arena.js?v=50'
-import {describeShot} from '../review-round.js?v=50'
+import {contactFrame,focusContact} from './contact.js?v=60'
+import {drawnFrame,paintRing} from '../arena.js?v=60'
+import {describeShot} from '../review-round.js?v=60'
 
 const frameSpan=1080,follow=740,hold=660
 const toSeconds=at=>(at/1000).toFixed(1)+'s'
@@ -14,10 +14,11 @@ const defend={
 
 function classify(e){
  if(e.type==='punch'){
+  if(e.limb==='foot')return e.braced?null:['kick',e.counter?6:e.decision?.prepared?4.5:3]
   if(e.missed)return ['miss',2]
   if(e.blocked)return ['guard',2.5]
   if(e.braced)return ['brace',4]
-  if(e.weak)return ['light',1]
+  if(e.weak&&!e.drill)return ['light',1]
   if(e.counter)return ['reply',6]
   if(e.guardBreak)return ['break',5]
   return [e.zone,e.decision?.judged===2?3.7:3]
@@ -39,14 +40,15 @@ const lightCue={spike:'Keep your wrist and elbow in view.',shortSeries:'Bring yo
  lowCommitment:'Extend from guard, then come straight back.',tired:'Let the stamina bar refill.',push:'Keep your other hand at your cheek.',
  reach:'Stay balanced as you extend.',slow:'Aim for a quick, relaxed jab.'}
 function clipTip(e,kind){
+ if(e.limb==='foot')return e.under?'Under his guard. His hands came down after it.':'Punch, then kick. The mix lands hardest.'
  if(e.missed)return missCue[e.contact?.missDirection]||'Aim closer to the centre.'
  if(e.blocked)return e.contact?.zone==='glove'?'Try the gap between his gloves.':'Try the other side of his guard.'
  if(e.braced)return braceCue[e.braceReason]||'He anticipated it. Vary your target or timing.'
- if(e.weak)return lightCue[e.decision?.weakReasons?.find(k=>lightCue[k])]||'Reset your guard between punches.'
- if(kind==='pair')return 'Opposite hands, opposite pads, within a second.'
- if(kind==='ladder')return 'Change height between clean hits.'
+ if(e.weak&&!e.drill)return lightCue[e.decision?.weakReasons?.find(k=>lightCue[k])]||'Reset your guard between punches.'
+ if(kind==='pair')return 'Left, right. Keep the two close together.'
+ if(kind==='ladder')return 'One pad, then the other.'
  if(kind==='bag')return 'Let the bag swing back into range.'
- if(kind==='pads')return 'Keep finding the centre of each pad.'
+ if(kind==='pads')return 'High pad, low pad. Keep them coming.'
  if(e.guardBreak)return 'You broke through. Look for the next opening.'
  if(e.counter)return 'Your defence opened that counter.'
  return 'Recover your glove after contact.'
@@ -56,7 +58,7 @@ export function caption(e,timing,kind='fight'){
  if(e.type==='punch'){
   const info=describeShot({punch:e,timing})
   const mark=kind==='fight'&&info.marks!=null?'  /  '+info.marks+(info.marks===1?' mark':' marks'):''
-  const headline='#'+e.number+'   '+info.hand+'   ·   '+info.status+(info.zone?'   ·   '+info.zone:'')+mark
+  const headline=(e.limb==='foot'?'Kick':'#'+e.number)+'   '+info.hand+'   ·   '+info.status+(info.zone?'   ·   '+info.zone:'')+mark
   const time=timing?.estimatedOutMs?'  /  '+info.extension+' extension':''
   const tip=clipTip(e,kind)
   return {label:toSeconds(e.at)+time,headline,tip}
@@ -72,12 +74,12 @@ export function caption(e,timing,kind='fight'){
 // then take a small set that doesn't repeat the same footage. No video capture,
 // extra camera work, recording query or timer in the animation loop.
 function clearHeight(e){
- return e.contact?.pad!=null&&(e.zone==='head'?e.aim?.y<.25:e.aim?.y>.75)
+ return !!e.mark
 }
 function usable(c){
  return c.frames.length>=6&&c.frames.at(-1).t>=c.at+155
 }
-const positive=['reply','break','head','body','chest','move','cover']
+const positive=['reply','break','kick','head','body','chest','move','cover']
 const issues=['brace','light','guard','miss']
 const issueNames={brace:'Braced',light:'Light',guard:'Blocked',miss:'Miss'}
 function cueKey(key,e){

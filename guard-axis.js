@@ -1,3 +1,4 @@
+import {least} from './body-scale.js?v=60'
 // Estimate a front-facing basis from the resting guard. An arm that
 // crosses the player's centre line should not push the centre with it.
 const unit=x=>Math.max(0,Math.min(1,x))
@@ -55,7 +56,7 @@ export function guardAxis(trail,shot){
  // Resolve the wrist relative to the upright nose, accounting for
  // camera pitch and the actual drop in the hip line during a low shot.
  const span=at(rest,r=>r.span)
- if(!(span>.045&&span<.42&&a.reach>.82))return result
+ if(!(span>least(.045,z)&&span<.42&&a.reach>.82))return result
  const dip=cap((z.guardAxis.level-at(rest,r=>r.level))/span,.44)
  const tilt=cap(at(rest,r=>-r.origin[2]/Math.hypot(...r.origin))-.055,.40)
  const [u,v,t]=wrist.map((value,j)=>(value-at(rest,r=>r.nose[j]))/width)

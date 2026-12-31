@@ -1,4 +1,5 @@
-import {braceNote} from './form.js?v=50'
+import {braceNote} from './form.js?v=60'
+import {sizeOf} from '../body-scale.js?v=60'
 
 // No wall clock timers. Pause or hide the game and even an unanswered
 // decision is still there when you get back. A scene can overrun recovery.
@@ -71,7 +72,7 @@ export class Interval{
 // The anatomical left wrist is screen-left in the mirror, even if the
 // player crosses hands. A player already drinking, wiping their face or
 // taking off a headset when the prompt appears must lower both hands first.
-const visible=(v,conf=.57)=>v&&v[3]>=conf&&v[0]>=0&&v[0]<=1&&v[1]>=0&&v[1]<=1
+export const visible=(v,conf=.57)=>v&&v[3]>=conf&&v[0]>=0&&v[0]<=1&&v[1]>=0&&v[1]<=1
 export class HandChoice{
  constructor(){this.reset()}
  reset(){
@@ -89,7 +90,8 @@ export class HandChoice{
   if(this.last!=null&&(t<=this.observed||t-this.last>190||this.stream!==stream))this.reset()
   this.observed=t;this.stream=stream
   const nose=p[0][1],width=Math.hypot((p[11][0]-p[12][0])*a,p[12][1]-p[11][1])
-  if(width<.053||nose<.075){
+  const size=sizeOf(m)
+  if(width<.053*size||nose<.075*size){
    this.reset();this.note='Leave space above your head';return null
   }
   // Keep the threshold just above eye level. A tight projector framing
@@ -164,13 +166,13 @@ export class HandChoice{
 
 export function cornerAdvice(r){
  if(!r)return ''
- if(r.focus==='draw')return r.won?'Good movement. Keep your eyes on his gloves as you reset.':'Wait for the punch, then move your head off the line. Blocks don’t count as evades.'
- if(r.kind==='guard')return r.evades<r.needMoves?'Move sideways as a straight comes in. You evaded '+r.evades+' of the '+r.needMoves+' required.':r.evades>=3?'Good movement. Try replying as soon as you slip.':'A high guard can block a straight. Move your head for the blue body shot.'
- if(r.kind==='pair')return r.won?'You linked both hands. Recover each glove after the shot.':'Opposite hand, opposite pad. Aim for both within one second.'
- if(r.kind==='ladder')return r.won?'Good change of height. Take that variety into the ring.':'Land at a different height from your previous clean hit.'
- if(!r.thrown)return 'No punches came through. Check that your face, shoulders and both hands are visible.'
+ if(r.focus==='draw')return r.won?'Good movement. Keep your eyes on his gloves as you reset.':'Move your head as he punches. Or block, then punch back.'
+ if(r.kind==='guard')return (r.moves??r.evades)<r.needMoves?'Block or dodge, then punch straight back.':r.evades>=3?'Good movement. Try replying as soon as you slip.':'A high guard can block a straight. Move your head for the blue body shot.'
+ if(r.kind==='pair')return r.won?'You linked both hands. Recover each glove after the shot.':'Left, right. Keep the two close together.'
+ if(r.kind==='ladder')return r.won?'Good change of height. Take that variety into the ring.':'Hit one pad, then the other.'
+ if(!r.thrown&&!r.kicks)return 'No punches came through. Check that your face, shoulders and both hands are visible.'
  if(r.miss>r.thrown*.38)return r.kind==='pads'?'Watch the centre of the pads. Let the target come to you.':'Most misses went wide of solid contact. Move the target point in a little.'
- if(r.lowGas>r.thrown*.2)return 'Try shorter bursts. Give the gold bar a moment to refill.'
+ if(r.lowGas>r.thrown*.2)return 'You emptied the tank. One breath with your hands up and the big shots come back.'
  if(r.touches>r.thrown*.36)return 'Lots of light touches. Finish each extension and bring your glove home.'
  if(r.braced>=2&&r.braced>=r.landed*.23)return braceNote([r])||'He was set for the shot. Switch hand or height, then change the timing.'
  if(r.kind==='counter'&&!r.won)return 'Start the reply as you slip or block. Keep it short.'

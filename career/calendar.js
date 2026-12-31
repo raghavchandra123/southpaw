@@ -1,7 +1,7 @@
-import {sparFocus,work} from './camp.js?v=49'
-import {fightPlan} from '../corner.js?v=48'
-import {fighters,opponent} from '../fighters.js'
-import {stations} from './round.js?v=50'
+import {sparFocus,work} from './camp.js?v=60'
+import {fightPlan} from '../corner.js?v=60'
+import {fighters,opponent} from '../fighters.js?v=60'
+import {stations} from './round.js?v=60'
 
 // No scene text is loaded onto the calendar. A future opponent, venue and
 // contract can depend on a choice made just before the opening bell.
@@ -153,6 +153,7 @@ export function roundSpec(s){
  return {rival:who,kind,focus,seconds:s.seconds,number:s.round+1,seed:a>>>0,pattern:(a>>>0)%23,
   intro:e.n===1&&level==='amateur',
   fightRound:kind==='fight'?s.round-e.work.length+1:0,
+  ...(kind==='fight'&&s.round===e.total-1?{final:true}:{}),
   plan:kind==='fight'?fightPlan(s.round?s.reports.slice(-s.round):[],e.fights):null,
   rematch:last?.memory||null,level,place:kind==='fight'?venue(s):'gym',
   title:kind==='fight'?opponent(who).name:stations[kind].label}

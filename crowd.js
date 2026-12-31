@@ -51,13 +51,13 @@ export class Crowd{
    }
   }catch{}
  }
- react(e){
+ react(e,huge=false){
   if(!this.size||!this.sound)return
   const at=this.fx.ctx.currentTime
   if(e.type==='knockdown'){
    this.play(29.67,4.8,.50)
   }else if(at-this.last<7)return
-  else if(e.type==='hit'&&!e.weak&&!e.braced&&(e.guardBreak||e.counter&&e.damage>=1||e.combo>=4)){
+  else if(e.type==='hit'&&!e.weak&&!e.braced&&(huge||e.guardBreak||e.counter&&e.damage>=1||e.combo>=4)){
    this.play(24.32,2.7,.48)
   }else if(e.type==='hurt'&&(e.kind==='hook'||e.kind==='uppercut'))this.play(19.19,2.25,.52)
   else return

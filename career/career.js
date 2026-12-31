@@ -1,11 +1,11 @@
-import {nights,card,category,opponentId,roundSpec,finalCard} from './calendar.js?v=50'
-import {fighters} from '../fighters.js'
-import {stations} from './round.js?v=50'
-import {validForm} from './form.js?v=50'
-import {roundPoints} from './judging.js'
-import {work} from './camp.js?v=49'
-import {skillMarks,awards,progress} from './honours.js?v=50'
-export {skillMarks} from './honours.js?v=50'
+import {nights,card,category,opponentId,roundSpec,finalCard} from './calendar.js?v=60'
+import {fighters} from '../fighters.js?v=60'
+import {stations} from './round.js?v=60'
+import {validForm} from './form.js?v=60'
+import {roundPoints} from './judging.js?v=60'
+import {work} from './camp.js?v=60'
+import {skillMarks,awards,progress} from './honours.js?v=60'
+export {skillMarks} from './honours.js?v=60'
 
 export const gloves=[
  ['rust','Oxide',0],['blue','Royal',180],['ink','Midnight',390],['jade','South Bank',680],
@@ -36,7 +36,8 @@ export function scorecard(s){
   us+=a;them+=b
  }
  const e=card(s)
- const result=e?.fights?(us>them?'win':us<them?'loss':'draw'):success>=Math.ceil(played*.5)?'win':'loss'
+ const stopped=ending(s)&&currentRounds(s).at(-1)?.reason==='knockout'
+ const result=e?.fights?(stopped||us>them?'win':us<them?'loss':'draw'):success>=Math.ceil(played*.5)?'win':'loss'
  return {us,them,rounds,success,played,result}
 }
 // The closing scene can be resumed after changing the setting. Grade only
@@ -145,7 +146,7 @@ export function stats(s){
  const pct=(a,b)=>b?Math.round(100*a/b)+'%':'n/a'
  return {accuracy:pct(sum('landed'),total),defence:pct(sum('guarded'),def),clean,
   counters:sum('counters'),head:sum('head'),chest:sum('chest'),body:sum('body'),
-  rounds:list.length,thrown:total,extension:times.length?'~'+Math.round(stored[Math.floor(stored.length/2)])+' ms':'n/a'}
+  rounds:list.length,thrown:total,kicks:sum('kicks'),extension:times.length?'~'+Math.round(stored[Math.floor(stored.length/2)])+' ms':'n/a'}
 }
 
 const validInt=(n,max=1e8)=>Number.isSafeInteger(n)&&n>=0&&n<=max
@@ -195,7 +196,7 @@ export function validSave(s){
      (r.pad==null||plain(r.pad)&&['pads','pair','ladder'].includes(r.kind)&&
       typeof r.pad.qualified==='boolean'&&validInt(r.pad.rate,100)&&validInt(r.pad.minimum,100)&&
       validInt(r.pad.high)&&validInt(r.pad.low)&&[1,2].includes(r.pad.needed))&&
-     ['judgeYou','judgeThem','minimum','needMoves'].every(k=>!own(r,k)||validInt(r[k]))&&
+     ['judgeYou','judgeThem','minimum','needMoves','moves','worked'].every(k=>!own(r,k)||validInt(r[k]))&&
      (r.extension===null||Number.isFinite(r.extension)&&r.extension>=0)&&
      [null,'left','right','shell','counter','high'].includes(r.memory))
  }catch{return false}

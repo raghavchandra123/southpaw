@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=45"><link rel="stylesheet" href="./recordings.css?v=48"><link rel="stylesheet" href="./pair.css?v=2"><link rel="stylesheet" href="./career/design.css?v=50"><link rel="preload" href="./art/cover.webp" as="image"></head>
+<meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><meta name="theme-color" content="#080f19"><title>Southpaw · The Long Count</title><link rel="stylesheet" href="./fight.css?v=60"><link rel="stylesheet" href="./recordings.css?v=60"><link rel="stylesheet" href="./pair.css?v=60"><link rel="stylesheet" href="./career/design.css?v=60"><link rel="stylesheet" href="./ready.css?v=60"><link rel="stylesheet" href="./kicks.css?v=60"><link rel="preload" href="./art/cover.webp" as="image"></head>
 <body data-mode="lobby" data-story="true">
 <canvas id="ring" aria-hidden="true"></canvas>
 <div id="cover" aria-hidden="true"></div><div id="vignette"></div><div id="glow"></div>
@@ -24,6 +24,7 @@
 <h1 id="careerTitle">The long <em>count</em></h1>
 <p id="chapterSummary" class="blurb">Forty sessions of training, fights and choices between rounds. Every result stays with you.</p>
 <div id="storyProgress"><div></div></div>
+<div id="lobbyStars" hidden><div class="roundChips"></div></div>
 <div class="eyeline"><span id="nextTitle"></span><span id="sessionLength"></span></div>
 <div id="careerButtons"><button id="manage">Career</button><button id="intervals">Intervals</button><button id="locker">Locker</button><button id="saves">Saves</button></div>
 <button id="ending" class="primary" hidden>Watch ending</button>
@@ -40,19 +41,30 @@
 <div id="practiceIntro" hidden>
 <h1>Live <em>tutorial</em></h1>
 <p class="blurb">Choose a camera, then follow Rook in the ring. Try a clean punch, see why he braces, change levels and counter.</p>
-<small>5 steps · Up to 3 minutes · Pause to skip a step</small>
+<small>Up to 3 minutes · Pause to skip a step</small>
 </div>
-<div id="cameraArea"><div id="setup"><img id="qr" alt="Pair Pixel" hidden>
-<div><strong id="pairTitle">Camera setup</strong>
-<p id="pairHint">Keep your head, hands and waist in view. Leave room to move.</p>
-<details hidden><summary>Local connection</summary><a id="link"></a><small id="cert"></small></details></div></div>
+<div id="cameraArea"><div id="setup"></div>
 <div class="starts"><button class="primary" id="start" disabled>Use Pixel</button><button class="primary" id="mac" disabled>Use camera</button></div>
 <small id="privacy">Camera play records silent video and tracking on this device, including breaks.</small>
 </div><p id="error" role="alert" hidden></p>
-<small id="storageWarning" hidden></small>
-<div class="row"><button id="keys">Play with keys</button><button id="how">How to play</button><button id="recordings" hidden>Recordings</button></div>
+<div class="row"><button id="kicks" role="switch" aria-checked="true"><svg viewBox="0 0 64 64" aria-hidden="true"><g class="who"><circle cx="14" cy="11" r="8.5"/><path d="M9 24Q15 19 21 23L31 36L47 25L52 34L32 49L27 47L25 62H14L15 44Z"/><path d="M46 21L52 17L54 9Q57 5 61 8Q65 20 64 30Q62 35 57 34L52 35Z"/></g><path class="off" d="M5 5L60 61"/></svg>Kicks</button><button id="keys">Play with keys</button><button id="how">How to play</button><button id="recordings" hidden>Recordings</button></div>
 <div id="best"></div>
 </main>
+<section id="ready" role="img" aria-label="Hold both fists up to start" hidden>
+<svg viewBox="0 0 400 400" aria-hidden="true">
+<defs>
+<g id="boxerBody"><ellipse cx="200" cy="101" rx="35" ry="43"/><path d="M137 184C150 168 176 162 200 162C224 162 250 168 263 184L245 336H155Z"/><path class="arm" d="M137 194L101 276L150 206M263 194L299 276L250 206"/></g>
+<path id="boxerGlove" d="M-27 6C-30-20-16-34 3-34C22-34 31-20 28 2C27 14 22 21 20 32H-17C-18 23-25 17-27 6Z"/>
+<mask id="boxerEdge" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><use href="#boxerBody" class="outer"/><use href="#boxerBody" class="inner"/></mask>
+</defs>
+<circle class="track" cx="200" cy="200" r="184"/><circle class="held" cx="200" cy="200" r="184" pathLength="1"/>
+<use href="#boxerBody" class="you"/>
+<rect class="edge" width="400" height="400" mask="url(#boxerEdge)"/>
+<use href="#boxerGlove" class="glove left" transform="translate(153 163) scale(1.16)"/><use href="#boxerGlove" class="glove right" transform="translate(247 163) scale(-1.16 1.16)"/>
+</svg>
+<b>Fists up</b>
+</section>
+<div id="silent" role="alert" aria-label="Sound is blocked. Press any key." hidden><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 24H20L34 11V53L20 40H8Z"/><path class="cross" d="M43 24L57 40M57 24L43 40"/></svg></div>
 <section id="hud" hidden>
 <div id="lesson" hidden>
 <div id="lessonLabel"></div>
@@ -60,7 +72,7 @@
 <div id="lessonHint"></div>
 <div id="lessonMeter"><div id="lessonFill"></div></div>
 </div><div id="lessonTarget" hidden></div>
-<div id="roundBar" hidden><span id="roundIndex"></span><span id="roundAim"></span><span id="roundValue"></span><span id="padStatus" hidden></span></div>
+<div id="roundBar" hidden><span id="roundIndex"></span><span id="roundAim"></span><span id="roundValue"></span></div>
 <div id="top">
 <div><div class="split"><b>YOU</b><span id="points"></span></div><div class="meter" id="you"><div id="health"></div></div><div class="fuel"><div id="energy"></div></div></div>
 <div id="clock"></div>
@@ -79,7 +91,7 @@
  <div id="sceneHeader"><div><div id="sceneNumber" class="tag"></div><div id="place"></div></div>
  <div id="restBadge"><b id="restTime"></b><span id="restLabel"></span></div></div>
  <div id="restRule"><div id="restFill"></div></div>
- <div id="recovered" hidden><div class="tag" id="lastRound"></div><div id="cornerNumbers"></div></div>
+ <div id="recovered" hidden><div id="cornerStars"></div><div class="tag" id="lastRound"></div><div id="cornerNumbers"></div></div>
  <div id="storyText">
   <div id="subtitle" aria-live="polite"><div id="speaker"></div><div id="words"></div><div id="sentence"><div></div></div></div>
   <div id="choices" hidden><div id="chooseHint"></div>
@@ -96,16 +108,16 @@
  </div>
 </div>
 </section>
-<section id="cal" hidden><div class="tag" id="phase">Find your stance</div><h2 id="instruction">Stand in view</h2><p id="detail"></p><div class="meter"><div id="fill"></div></div><img id="backupQr" hidden alt="Reconnect Pixel"><div class="row"><button id="exitCal">Back to corner</button><button id="newCode">Show QR</button></div></section>
+<section id="cal" hidden><div id="stopMark" data-mark="none" aria-hidden="true"><svg viewBox="80 50 240 292"><use href="#boxerBody" class="rim"/><use href="#boxerBody" class="gap"/><use href="#boxerBody" class="you"/></svg><span id="stopPhone"></span></div><div class="tag" id="phase">Find your stance</div><div id="calPhone" hidden></div><h2 id="instruction">Stand in view</h2><p id="detail"></p><div class="meter"><div id="fill"></div></div><div class="row"><button id="exitCal">Back to corner</button></div></section>
 <section id="summary" class="panel" hidden>
-<div class="tag" id="outcome"></div><h1 id="verdict"></h1><div id="finalPoints"></div>
+<div class="tag" id="outcome"></div><h1 id="verdict"></h1><div id="finalPoints"></div><div id="roundStars"></div>
 <div id="stats"></div><details id="roundSpeed" hidden><summary id="speedSummary"></summary><p>Estimated extension time. Shorter means quicker. Compare similar punches with the same hand. Estimates can be off by several frames. Visible speed is the distance across the image from launch to extension, in shoulder widths per second. Partial estimates use the earlier motion samples. A straight punch toward the camera can look slow. Neither metric sets damage.</p><div id="speedList"></div></details><p id="coach"></p><small id="saved"></small>
 <button class="primary" id="rematch">Rematch <b>→</b></button>
 <div class="row"><button id="corner">Corner</button><button id="again" hidden>Repeat tutorial</button><button id="export">Export round</button><button id="review" hidden>Recordings</button></div>
 </section>
 <section id="recap" class="panel" hidden>
  <div class="tag" id="recapTag"></div><h1 id="recapTitle"></h1>
- <div id="recapOutcome"></div><div id="roundPips"></div>
+ <div id="recapOutcome"></div><div id="recapStars"></div><div id="roundPips" class="roundChips"></div>
  <div id="summaryStats" class="dataGrid"></div>
  <p id="recapKit" hidden></p><p id="recapTip"></p><p id="recapSaved"></p>
  <button class="primary" id="toLobby">Back to career</button>
@@ -158,18 +170,20 @@
 <dialog id="transcript"><div class="bookHead"><h2>In the corner</h2><button id="transcriptClose">Back</button></div><div id="textLog"></div></dialog>
 <dialog id="help"><h2>Win the round</h2>
 <p><strong>Story</strong> Choose a camera or keyboard to start. Sessions combine bag work, pads, sparring and free fights. Between rounds, lower both hands into view. Hold one hand high beside your head, elbow in, to choose that side. Or click or press 1 / 2. Raise both hands high and apart to skip dialogue or a replay. Lower and raise again to start. During a briefing, press R to review a shot. Pause at any time.</p>
-<p><strong>Pad work</strong> A small orange cross shows where a missed punch went. In a one-two, swap hands and hit the other pad within one second. For changes of level, land at a different height from your last clean shot.</p>
-<p><strong>Round marks</strong> Land cleanly for one mark, two for a counter or a committed shot from a set guard. Opponents get two for a clear hit or one through a partial guard. Blocks, taps, misses and braced hits earn no marks. Most marks wins at the bell once you meet the clean hit minimum shown on your side. Land a clean hit per 24 seconds, rounded up for the whole round. Damage percentage breaks a scoring tie. The separate points total tracks your personal best.</p>
-<p><strong>Scoring</strong> A knockdown advantage wins the round. Each fight round is worth 10 to the winner and 9 to the loser, or 8 after a knockdown advantage. After a knockdown you carry on to the bell. Camp targets are separate. A loss moves the story forward. Pause and save to replay only the unfinished round.</p>
-<p><strong>Free sparring</strong> Throw either hand at any time. Aim at eye level for the head or lower for chest and body. Shots can miss or catch a glove or forearm. Body shots drain the other boxer’s stamina. Change levels when they brace.</p>
+<p><strong>Pad work</strong> Close is good enough. A punch near a pad lands on it, and every real punch counts at full strength, however tired you are. Hit high pads and low pads. In a one-two, throw left then right. For changes of level, hit one pad then the other. In defence, block or dodge and punch back. A small orange cross shows where a missed punch went.</p>
+<p><strong>Round marks</strong> Land cleanly for one mark, two for a counter or a committed shot from a set guard. Opponents get two for a clear hit or one through a partial guard. Blocks, taps, misses and braced hits earn no marks. Most marks wins at the bell once you have landed the punches shown on your side, one for every five seconds. Blocked punches count towards that. Damage percentage breaks a scoring tie. The separate points total tracks your personal best.</p>
+<p><strong>Scoring</strong> A knockdown advantage wins the round. Each fight round is worth 10 to the winner and 9 to the loser, or 8 after a knockdown advantage. After a knockdown there is a short count and you carry on. Late in the last round of a fight, a knockdown ends it. Camp targets are separate. A loss moves the story forward. Pause and save to replay only the unfinished round.</p>
+<p><strong>Free sparring</strong> Throw either hand at any time. Aim at eye level for the head or lower for chest and body. Shots can miss or catch a glove or forearm. Body shots drain the other boxer’s stamina the fastest. Change levels when they brace.</p>
 <p><strong>Braced</strong> Your punch landed for reduced damage. A boxer can anticipate a repeated target, rhythm or hand, or a run of punches with little visible shoulder movement. The shot details show the reason. Try a different opening. No big windup needed.</p>
+<p><strong>Kicks</strong> Kick with either leg, with your feet in the picture. It scores like a strong punch. The kick button in the lobby turns them off.</p>
+<p><strong>Stars</strong> Every punch, block, slip and duck fills the star lamp, even when you miss. Five stars means you kept up with your last three rounds of the same kind. White stars mean you beat them. The blue arrow shows the pace for five stars. The last stretch turns gold and counts double. The small ring is the round’s target and closes into a tick.</p>
 <p><strong>Your hands</strong> Turquoise means that hand can block a straight. Tight means you can block an uppercut. Blue Ribs means you can block a body shot on that side. A raised hand may still be recovering from a punch. Check Career, then Fight form to compare scored rounds.</p>
 <p><strong>Defense</strong> Hold your fists by your cheeks to block. Slip a straight by shifting your head sideways or duck as a hook comes in. Blue body shots go under a high guard. Slip, duck with a hand up, or tuck the elbow and lower that fist to your chest with the other hand up. On Club and Pro, slip sideways or bring both fists close in front of your cheeks for a violet uppercut. Ducking into one hurts. The bar under the clock shows how long you can counter after a successful defense. Repeating the same head movement gives away your timing.</p>
-<p><strong>Stamina</strong> The thin bar below your health refills between punches. Taps, rushed shots and exhausted punches do no damage. In free sparring a knockout ends the fight. In Story you get back up and finish the round.</p>
-<p><strong>Setup</strong> Place the camera near chest height and face it with space to move. Keep your head, elbows and wrists in view. Start with easy shadowboxing. No gloves required. Pace counts detected punches over five seconds. Shot speed estimates how long each hand takes to extend. Lower times mean quicker extension. Quicker and slower compare recent shots with the same hand and style. This estimate can be off by several frames. It does not set damage. A camera cannot measure impact force.</p>
-<p><strong>Keys</strong> A / D punch. Hold C for chest or Shift for body. W guards, S ducks, Q / E slip and W + X closes your guard. Space pauses and F toggles full screen. Enter moves through dialogue.</p>
+<p><strong>Stamina</strong> Drills have no stamina. In sparring and fights the thin bar below your health empties when you go flat out for half a minute or more. Punches still land and score when it is low, with less behind them. It refills whenever you ease off. The other boxer’s bar works the same way. Empty it with body shots or a long flurry and he drops his hands for a few seconds. In free sparring a knockout ends the fight. In Story you always get back up.</p>
+<p><strong>Setup</strong> Place the camera near chest height and face it with space to move. Keep your head, elbows and wrists in view. With a Pixel connected, hold both fists up for a second to start. Start with easy shadowboxing. No gloves required. Pace counts detected punches over five seconds. Shot speed estimates how long each hand takes to extend. Lower times mean quicker extension. Quicker and slower compare recent shots with the same hand and style. This estimate can be off by several frames. It does not set damage. A camera cannot measure impact force.</p>
+<p><strong>Keys</strong> A / D punch. Hold C for chest or Shift for body. W guards, S ducks, Q / E slip and W + X closes your guard.<span class="kickKeys"> Z / V kick.</span> Space pauses and F toggles full screen. Enter moves through dialogue.</p>
 <small id="cameraHelp">Camera rounds are saved in this browser.</small>
 <div class="row"><button id="dismiss" class="primary">Got it</button><button id="last">Export last round</button></div></dialog>
 <dialog id="break"><div class="tag">Time out</div><h2>In your corner</h2><p><span id="restNote"></span> Catch your breath. The clock is stopped. <span id="pausedCam">Silent recording continues when available.</span></p>
 <p id="pauseWarning" hidden></p><button id="pauseLibrary" hidden>Save tracking</button><button class="primary" id="resume">Resume</button><div class="row"><button id="resetGuard">Recalibrate</button><button id="skip" hidden>Skip step</button><button id="end">End round</button></div></dialog>
-<script type="module" src="./fight.js?v=50"></script></body></html>
+<script type="module" src="./fight.js?v=60"></script></body></html>

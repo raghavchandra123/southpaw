@@ -1,10 +1,11 @@
+import {least} from './body-scale.js?v=60'
 // A raised arm can open quickly partway through a long reach. Account
 // for the whole extension and the fastest elbow opening. Keep the
 // visible strike and limit damage only. No additional camera samples.
 export function idleReach(trail,onset,i,shot){
  if(!trail?.length||!(shot?.style==='straight'&&shot.reach>.67&&shot.visibility>.70))return null
  const end=trail.at(-1),w=end.w,a=end.arms?.[i],b=end.arms?.[1-i]
- if(!(w>.045&&end.t>=onset&&a&&a.y<-.09*w&&b?.e?.y>.25*w))return null
+ if(!(w>least(.045,end)&&end.t>=onset&&a&&a.y<-.09*w&&b?.e?.y>.25*w))return null
  // A high, off-centre reach with the other arm hanging by the waist
  // provides a second cue. Protect full, fast extensions near head level.
  if(b.y>.70*w&&b.e.y>.36*w&&b.reach>.75&&Math.abs(a.h.x-end.n.x)>.40*w){

@@ -67,6 +67,12 @@ function nearest(px,py,pts,m){
  }
  return inside?{x:px,y:py,distance:0}:{x:bestX,y:bestY,distance:Math.sqrt(min2)}
 }
+function contact(layer,q){
+ const local=unmap(layer.m,q.x,q.y)
+ const zone=layer.id==='trunk'&&local.y<95?'chest':layer.zone
+ return {zone,hand:layer.hand,blocked:layer.block,distance:q.distance,x:q.x,y:q.y,
+   anchor:{id:layer.id,u:local.x,v:local.y}}
+}
 const asBone=(x,y,X,Y,side)=>TR(x,y,side,Math.max(1,Math.hypot(X-x,Y-y)),Math.atan2(y-Y,x-X)+Math.PI/2)
 
 export function arenaTargets(canvas,t) {
@@ -134,18 +140,24 @@ export function arenaTargets(canvas,t) {
   },
   // Test foreground first. A raised glove covering a cheek intercepts a hit.
   // A lowered glove only intercepts a physically overlapping body trajectory.
-  hit(x,y,radius=0){
+  hit(x,y,radius=0,hand=null,counts=()=>true){
    if(![x,y,radius].every(Number.isFinite)||radius<0)return null
    for(let i=layers.length-1;i>=0;i--){
-    const layer=layers[i]
-    const q=nearest(x,y,layer.points,layer.m)
-    if(q.distance>radius)continue
-    const local=unmap(layer.m,q.x,q.y)
-    const zone=layer.id==='trunk'&&local.y<95?'chest':layer.zone
-    return {zone,hand:layer.hand,blocked:layer.block,distance:q.distance,x:q.x,y:q.y,
-      anchor:{id:layer.id,u:local.x,v:local.y}}
+    if(!counts(layers[i]))continue
+    const q=nearest(x,y,layers[i].points,layers[i].m)
+    if(q.distance<=radius)return contact(layers[i],q)
    }
    return {zone:'miss',blocked:false,hand:null,x,y,anchor:null}
+  },
+  // The visible outline nearest to a point, front layer first on a tie.
+  closest(x,y,counts=()=>true){
+   let best,front
+   for(let i=layers.length-1;i>=0;i--){
+    if(!counts(layers[i]))continue
+    const q=nearest(x,y,layers[i].points,layers[i].m)
+    if(!best||q.distance<best.distance){best=q;front=layers[i]}
+   }
+   return best?contact(front,best):null
   },
   resolve(anchor){
    return anchor?at(anchor.id,anchor.u,anchor.v):null

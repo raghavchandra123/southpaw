@@ -139,7 +139,9 @@ test('processor rotation and mismatched sensor aspect use the oriented video pre
   await m.push(unsafe)
   assert.equal(unsafe.closed,1)
   assert.equal(m.calls.frames.length,0)
+  assert.equal(m.src.turned,true)
   m.callback({mediaTime:.1})
+  assert.equal(m.src.turned,false)
   assert.equal(m.calls.frames[0].meta.source,'rvfc')
   assert.equal(m.calls.frames[0].meta.w,720)
   assert.equal(m.calls.frames[0].meta.h,1280)
@@ -153,6 +155,7 @@ test('a rotated compositor frame uses upright video pixels and closes the unrota
  m.callback({mediaTime:.1})
  assert.equal(unsafe.closed,1)
  assert.equal(m.calls.draws[0][0],m.video)
+ assert.equal(m.src.turned,true)
  assert.equal(m.calls.frames[0].frame.width,720)
  assert.equal(m.calls.frames[0].frame.height,1280)
  m.src.close()
@@ -197,6 +200,19 @@ test('stalled callbacks change clocks without replaying old frames or leaking ca
  assert.equal(last.captureMs,null)
  m.src.close()
  assert.equal(m.requests.size,0)
+})
+
+test('a source that starts on a stalled video does not pass off the standing picture as a new one',()=>{
+ let shown=40
+ const m=setup({processor:false,video:{readyState:4,currentTime:3,videoWidth:720,videoHeight:1280,
+  requestVideoFrameCallback:()=>0,cancelVideoFrameCallback(){},getVideoPlaybackQuality:()=>({totalVideoFrames:shown})}})
+ m.fire()
+ assert.equal(m.src.source,'raf')
+ m.callback();m.callback()
+ assert.equal(m.calls.frames.length,0)
+ ++shown;m.callback()
+ assert.equal(m.calls.frames.length,1)
+ m.src.close()
 })
 
 test('processor error falls back to unique video frames when RVFC is unavailable',async()=>{
@@ -330,4 +346,20 @@ test('a simulated 60 Hz source feeding a 20 Hz worker never falls behind the lat
   m.src.close()
   engine.close()
  }
+})
+test('a silent link keeps its path and its dates, and still gives up after a second and a half',async()=>{
+ const count={totalVideoFrames:100},m=setup();m.video.getVideoPlaybackQuality=()=>count
+ await m.push(image(1000000));count.totalVideoFrames+=2
+ let waited=0
+ const fire=()=>{const [{delay}]=m.timers.values();waited+=delay;m.fire()}
+ fire();fire();assert.equal(m.src.source,'processor');assert.equal(m.calls.cancel,0)
+ await m.push(image(2000000));assert.equal(m.calls.frames.at(-1).meta.source,'processor')
+ waited=0;while(!m.calls.errors.length)fire()
+ assert.equal(m.src.last.source,'processor');assert.equal(waited,1500)
+ assert.match(m.calls.errors[0].message,/No new camera frames/)
+})
+test('when pictures go on arriving and only the processor stops, the other path takes over at once',async()=>{
+ const count={totalVideoFrames:100},m=setup();m.video.getVideoPlaybackQuality=()=>count
+ await m.push(image(1000000));count.totalVideoFrames+=11;m.fire()
+ assert.equal(m.src.source,'rvfc')
 })

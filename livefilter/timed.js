@@ -1,9 +1,10 @@
 // Integrate by calling withClassifier(Hands) once, using the existing Hands
 // implementation for guard, head, gesture geometry and clean timing metrics.
-import {release,retract} from './trace.js'
-import forest from './weights.js'
-import nets from './mlp-weights.js'
-import {Featurizer,predict,movement} from './model.js'
+import {release,retract} from './trace.js?v=60'
+import forest from './weights.js?v=60'
+import nets from './mlp-weights.js?v=60'
+import {Featurizer,predict,movement} from './model.js?v=60'
+import {sizeOf} from '../body-scale.js?v=60'
 const sides=['left','right']
 function network(x,[mu,scale,W,V,b,bias]){
  const h=b.slice()
@@ -20,9 +21,10 @@ export function probability(x){
  for(const net of nets)v+=network(x,net)
  return .5*v/nets.length+.5*predict(forest,x)
 }
-export function cover({p,world,aspect=1},i) {
+export function cover(f,i) {
+ const {p,world,aspect=1}=f
  const dist=(a,b)=>Math.hypot((p[a][0]-p[b][0])*aspect,p[a][1]-p[b][1])
- const w=Math.max(.08,dist(11,12))
+ const w=Math.max(.08*sizeOf(f),dist(11,12))
  const wrist=dist(0,15+i)/w,other=dist(0,16-i)/w
  // One arm pointing out while the other glove braces against the cheek.
  if(other>1.8 && wrist<.65)return true
@@ -32,9 +34,9 @@ export function cover({p,world,aspect=1},i) {
  // A hand sweeping across the face is often mistaken for a thrown hook.
  return wrist<.62 && metric(0,15+i)<.50*arm && metric(0,19+i)<.58*arm
 }
-export function kicking(p){
+export function kicking(p,size=1){
  if(!p?.[24]||!p[23])return false
- const height=Math.max(.04,(p[23][1]+p[24][1]-p[11][1]-p[12][1])*.5)
+ const height=Math.max(.04*size,(p[23][1]+p[24][1]-p[11][1]-p[12][1])*.5)
  return [0,1].some(i=>p[25+i]?.[3]>.4 && p[25+i][1]-p[23+i][1]<.32*height)
 }
 export class PunchFilter{
@@ -75,7 +77,7 @@ export class PunchFilter{
    if(r){events.push({...r,style:s.style});s.trace=null;s.pending=false}
   }
   const q=raw??x.map(probability)
-  const blocked=kicking(p)
+  const blocked=kicking(p,sizeOf(frame))
   // With both hips far below the crop, wrist and elbow depth drift.
   // Defer to the existing short-range tracker in that framing.
   const close=p[23]?.[1]>1.15 && p[24]?.[1]>1.15

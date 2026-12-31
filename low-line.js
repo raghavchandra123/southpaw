@@ -1,3 +1,4 @@
+import {least} from './body-scale.js?v=60'
 // A straight traveling down from a high guard can leave the elbow below
 // the shoulder throughout. In that case the first large upward motion is
 // often the return. Look instead for a fast opening of one folded arm.
@@ -11,7 +12,7 @@ export function lowLine(history,i,a,b){
  for(const row of history){
   const dt=z.t-row.t
   if(dt<70||dt>178)continue
-  const q=row.arms[i],other=row.arms[1-i],w=Math.max(row.w,z.w,.054)
+  const q=row.arms[i],other=row.arms[1-i],w=Math.max(row.w,z.w,least(.054,z))
   if(q.vis>.7&&q.ev>.7&&q.reach<.65&&q.ny<.64*w&&q.v>.22*w&&
      p.reach-q.reach>Math.max(.34,.00295*dt)&&p.y-q.y>.31*w&&
      (p.deep-q.deep>.08||a.height>.94&&a.extension>.40&&a.speed>7&&p.deep>.32)&&p.zf-q.zf>.065&&
@@ -30,7 +31,7 @@ function bendsDown(history,z,strict=false){
  if(!rest.length)return false
  const mean=(r,f)=>(f(r.arms[0])+f(r.arms[1]))*.5
  const loss=f=>rest.reduce((s,r)=>s+mean(r,f),0)/rest.length-mean(z,f)
- const w=Math.max(.055,z.w),trunk=loss(h=>h.hrough)/w
+ const w=Math.max(least(.055,z),z.w),trunk=loss(h=>h.hrough)/w
  const drop=-loss(h=>h.ny0+h.sy)/w
  // Subtract wrist depth from both terms to leave nose-to-shoulder
  // depth in arm lengths, independent of advancing the hand.
@@ -63,7 +64,7 @@ export function downCross(history,i,a,b){
  const z=history.at(-1),p=z.arms[i]
  if(!(p.wx<-.20&&p.wy>.32&&p.y>p.v&&p.u<.12*z.w))return false
  return history.some(r=>{
-  const dt=z.t-r.t,q=r.arms[i],w=Math.max(.048,r.w,z.w)
+  const dt=z.t-r.t,q=r.arms[i],w=Math.max(least(.048,z),r.w,z.w)
   if(!(dt>=70&&dt<=192&&q.vis>.56&&q.ev>.53&&q.reach<.81&&q.ny<.73*w))return false
   return p.reach-q.reach>.13&&q.x-p.x>.28*w&&q.u-p.u>.14*w&&
    p.y-q.y>.32*w&&q.deep>.36&&p.depth-q.depth>.055&&Math.abs(q.ny0-p.ny0)<.26*w

@@ -9,11 +9,16 @@ export function roundPoints(r){
 }
 export function ruling(r,full=false){
  if(!r||!scored(r))return ''
+ if(r.reason==='knockout')return 'Knockout'
  const marks=r.judgeYou+' to '+r.judgeThem+' marks'
  const kd=(r.dropsFor||0)-(r.dropsAgainst||0)
  if(kd)return 'Knockdowns '+r.dropsFor+' to '+r.dropsAgainst+(full?'  ·  '+marks:'')
  if(r.judgeYou==null)return ''
- if(r.clean<r.minimum&&!r.won)return r.clean+' of '+r.minimum+' clean required'+(full?'  ·  '+marks:'')
+ // Rounds saved before punches were counted were held to clean hits.
+ const [n,what]=r.worked==null?[r.clean,'clean required']:[r.worked,'punches']
+ if(n<r.minimum&&!r.won)return n+' of '+r.minimum+' '+what+(full?'  ·  '+marks:'')
  if(r.judgeYou===r.judgeThem)return r.judgeYou+' marks each  ·  damage tiebreak'
  return marks
 }
+// Defence used to need dodges the camera had seen. Every punch counts now.
+export const movesLine=r=>r.moves==null?r.evades+' / '+r.needMoves+' evades':r.moves+' / '+r.needMoves+' moves'

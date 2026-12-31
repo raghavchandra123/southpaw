@@ -1,10 +1,10 @@
-import {offerLink,acceptLink} from './pair-link.js'
-import {socket,panel} from './pair-ui.js'
-import {jsQR} from './qr-tools.js'
-import {Uplink} from './uplink.js'
-import {PixelReceiver} from './pixel-receiver.js'
-import {FightLog,loadVideo,loadPages,deleteRound} from './browser-fights.js?v=50'
-import {SessionRecorder} from './browser-record.js?v=50'
+import {offerLink,acceptLink} from './pair-link.js?v=60'
+import {socket,card} from './pair-ui.js?v=60'
+import {newSecret} from './room.js?v=60'
+import {Uplink} from './uplink.js?v=60'
+import {PixelReceiver} from './pixel-receiver.js?v=60'
+import {FightLog,loadVideo,loadPages,deleteRound} from './browser-fights.js?v=60'
+import {SessionRecorder} from './browser-record.js?v=60'
 
 const el=id=>document.getElementById(id)
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -21,25 +21,18 @@ function pass(text){
  el('steps').append(item)
 }
 function assert(ok,reason){if(!ok)throw Error(reason)}
-async function qr(value){
- // Use the same layout and bitmap generator as both devices. Do not show
- // the temporary pairing details while checking layout.
- const ui=panel('Browser check','Checking the displayed QR size.')
- ui.d.style.visibility='hidden'
- const c=document.createElement('canvas')
+// The same card that the game shows, with a code that belongs to nobody.
+async function qr(){
+ const box=document.createElement('dialog'),inside=document.createElement('div')
+ const ui=card(inside,{replace(){}})
+ box.className='pairUi'
+ box.style.visibility='hidden'
+ box.append(inside);document.body.append(box);box.showModal()
  try{
-  await ui.draw(value)
+  await ui.show({phase:'code',url:new URL('./phone.html#'+newSecret(),location.href).href})
   const width=ui.code.clientWidth
-  assert(ui.d.scrollWidth<=ui.d.clientWidth&&width>0&&width===ui.code.clientHeight,'Pairing code does not fit the dialog.')
-  c.width=c.height=Math.round(width*devicePixelRatio)
-  const ctx=c.getContext('2d')
-  ctx.imageSmoothingEnabled=false
-  ctx.drawImage(ui.code,0,0,c.width,c.height)
- }finally{ui.done()}
- const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height)
- const result=jsQR(pixels.data,c.width,c.height)
- assert(result?.data===value,'Could not decode a pairing QR.')
- return result.data
+  assert(box.scrollWidth<=box.clientWidth&&width>0&&width===ui.code.clientHeight,'Pairing code does not fit the dialog.')
+ }finally{box.remove()}
 }
 async function run(){
  const id=crypto.randomUUID(),streamId=Date.now(),roundId=crypto.randomUUID()
@@ -49,14 +42,13 @@ async function run(){
  let video,url,created=false
  try{
   const a=new Promise(resolve=>host.onopen=resolve),b=new Promise(resolve=>phone.onopen=resolve)
-  offer=await offerLink({onOpen:channel=>{host.attach(channel);host.open()}})
-  const invite=new URL('./phone.html',location.href)
-  invite.hash=offer.code
-  answer=await acceptLink(new URL(await qr(invite.href)).hash.slice(1),{onOpen:channel=>{phone.attach(channel);phone.open()}})
-  await offer.answer(await qr(answer.code))
+  await qr()
+  offer=await offerLink({onOpen:channel=>{host.attach(channel);host.open()},onClose(){}})
+  answer=await acceptLink(offer.fields,{onOpen:channel=>{phone.attach(channel);phone.open()},onClose(){}})
+  await offer.answer(answer.fields)
   await Promise.race([Promise.all([a,b]),wait(12000)])
-  assert(host.readyState===1&&phone.readyState===1,'WebRTC could not pair in this browser.')
-  pass('Decoded both QR codes and paired two WebRTC peers.')
+  assert(host.readyState===1&&phone.readyState===1,'This page could not connect to itself. A VPN can cause that. A phone may still pair.')
+  pass('Drew the pairing code and paired two WebRTC peers.')
   const send=(channel,m)=>channel.send(JSON.stringify(m))
   down=new PixelReceiver({
    offset:()=>0,send:rtc=>send(host,{type:'ping',id,rtc}),
@@ -96,6 +88,10 @@ async function run(){
   await until(()=>problem||(frames>=10&&feedback>=2),18000,'No video reached the pose worker.')
   assert(!problem,problem)
   pass('Received video, processed frames in the pose worker and returned tracking feedback.')
+  const {paths,early}=down.run,proven=performance.now()+5000
+  while(paths.path!=='early'&&!early.off&&performance.now()<proven)await wait(60)
+  pass(paths.path==='early'?'Early video is on. It runs '+Math.round(paths.leadMs)+' ms ahead of the browser’s own buffer.':
+   'Early video is OFF ('+(paths.trouble||paths.reason)+'). The browser’s own buffer adds delay.')
   await wait(1250)
   const expected=frames
   log.finish({frames:expected})

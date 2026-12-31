@@ -1,5 +1,6 @@
-import {kicking,cover,probability} from './livefilter/timed.js'
-import {movement} from './livefilter/model.js'
+import {kicking,cover,probability} from './livefilter/timed.js?v=60'
+import {movement} from './livefilter/model.js?v=60'
+import {sizeOf,least} from './body-scale.js?v=60'
 
 export function evidence(frame,features,history,score=probability) {
  const {t,p}=frame
@@ -12,7 +13,7 @@ export function evidence(frame,features,history,score=probability) {
    const dt=t-history[j].t
    if(dt>210)break
    if(dt<50)continue
-   const b=history[j].arms[i],w=Math.max(.03,z.w,history[j].w)
+   const b=history[j].arms[i],w=Math.max(least(.03,z),z.w,history[j].w)
    const inward=(b.x-a.x)/w,drive=(b.u-a.u)/w,rise=(b.y-a.y)/w
    if(rise>.24&&x[5]<.93&&x[1]<.35&&x[3]>.62&&x[3]<1.3&&x[6]<.75&&x[10]>.86&&x[4]<.40&&
       x[0]<-.16&&x[2]<.16&&b.ny>.8*w&&drive>.02&&Math.abs(a.nx-b.nx)<.26*w)short=true
@@ -23,7 +24,7 @@ export function evidence(frame,features,history,score=probability) {
     fore,short,low:body,grip:a.grip,zf:a.zf,jaw:a.wr_to_nose,
     knee:a.knee,yHead:x[5],xHead:x[4],height:x[1],x:x[0],sh:x[15],reach:x[6],extension:x[18]}
  })
- return {t,arms,blocked:kicking(p),close:p[23]?.[1]>1.15&&p[24]?.[1]>1.15}
+ return {t,arms,blocked:kicking(p,sizeOf(frame)),close:p[23]?.[1]>1.15&&p[24]?.[1]>1.15}
 }
 // Fixed gate constants selected on the v1 development recordings.
 export const defaults=Object.freeze({

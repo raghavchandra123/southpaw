@@ -1,5 +1,5 @@
-import {levelNames} from './calendar.js?v=50'
-import {formGroups,sourceNames} from './form.js?v=50'
+import {levelNames} from './calendar.js?v=60'
+import {formGroups,sourceNames} from './form.js?v=60'
 
 const $=id=>document.getElementById(id)
 function text(tag,message){

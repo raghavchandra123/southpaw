@@ -1,17 +1,50 @@
-.pairUi{box-sizing:border-box;color:#fafbf6;background:#10181e;border:1px solid #425560;border-radius:18px;width:min(520px,96vw);max-height:96dvh;padding:20px;margin:auto;overflow:auto;font:normal 16px/1.4 system-ui;text-align:center;z-index:100}
+.pairCard{display:flex;align-items:center;gap:1.35vw;min-width:0}
+.pairPicture,.pairCode{flex:none;border-radius:6px}
+.pairPicture{width:clamp(130px,25vh,280px)}
+.pairCode{width:clamp(130px,19vh,230px);aspect-ratio:1;image-rendering:pixelated}
+.pairWords{min-width:0;flex:1}
+.pairCard[data-phase=waiting] .pairCode{order:1;width:clamp(100px,15vh,190px)}
+.pairCard[data-phase=waiting]:has(.pairCode:not([hidden])) .pairPicture{width:clamp(110px,18vh,220px)}
+.pairWords strong{display:block;line-height:1.2}
+.pairWords .pairOther{font:500 12px/1.3 system-ui;color:#aeb8c0;background:none;border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pairWords .pairOther:hover{color:#fff;background:none}
+.pairArt{display:block;width:100%;height:auto}
+.pairArt .body{fill:#1a2732;stroke:#b9c7cf;stroke-width:3}
+.pairArt .line{stroke:#b9c7cf;stroke-width:3;stroke-linecap:round}
+.pairArt .beam{stroke:#d2ff58;stroke-width:3;stroke-dasharray:4 5;fill:none}
+.pairArt .frame{stroke:#d2ff58;stroke-width:4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.pairArt .waves{fill:none;stroke:#7ef9ea;stroke-width:6;stroke-linecap:round}
+.pairArt .waves circle{fill:#7ef9ea;stroke:none}
+.pairArt .slash{stroke:#ff6b3d;stroke-width:7}
+.pairArt .ask{font:900 34px system-ui;fill:#ffce59;text-anchor:middle}
+.pairArt .ask.big{font-size:64px}
+.pairArt .figure{fill:#7ef9ea}
+.pairArt .ring{fill:none;stroke:#ff6b3d;stroke-width:4;transform-origin:center;transform-box:fill-box;animation:pairPulse 1.6s ease-out infinite}
+.pairArt .dots circle{fill:#d2ff58;animation:pairDots 1.2s infinite}
+.pairArt .dots circle:nth-child(2){animation-delay:.2s}
+.pairArt .dots circle:nth-child(3){animation-delay:.4s}
+@keyframes pairPulse{from{transform:scale(.5);opacity:1}to{transform:scale(1.25);opacity:0}}
+@keyframes pairDots{0%,60%,100%{opacity:.25}30%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.pairArt *{animation:none!important}}
+.pairUi{box-sizing:border-box;color:#fafbf6;background:#10181e;border:1px solid #425560;border-radius:18px;width:min(620px,96vw);max-height:96dvh;padding:26px;margin:auto;overflow:auto;font:normal 18px/1.4 system-ui;text-align:center;z-index:100}
 .pairUi::backdrop{background:#050a10e0}
-.pairUi strong{font-size:21px;color:#e4ff89}
-.pairUi canvas,.pairUi video{position:static;inset:auto;display:block;margin:10px auto;width:min(100%,52dvh);height:auto;max-height:54dvh;object-fit:contain;border-radius:6px;transform:none}
-.pairUi [hidden]{display:none!important}
-.pairUi p{margin:9px auto;line-height:1.4;color:#cad4d7}
-.pairUi p[role]{font-size:14px}
-.pairUi>div{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
-.pairUi button{font:700 15px system-ui;color:white;background:#27323a;border:0;padding:12px 16px;border-radius:8px;cursor:pointer}
-.pairUi>div button:first-child:not(:only-child){background:#d2ff58;color:#10161a}
-.pairUi details{margin:12px auto 0;color:#dadfde;font-size:14px}
-.pairUi summary{cursor:pointer}
-.pairUi textarea{font-size:13px;width:95%;height:54px;display:block;margin:10px auto;padding:6px;background:#182128;color:white}
-
-.pairUi canvas{width:min(100%,52dvh)!important;height:auto!important;max-width:100%;aspect-ratio:1;image-rendering:pixelated}
-@media (max-width:520px){.pairUi{padding:14px}.pairUi strong{font-size:18px}.pairUi p{font-size:14px}}
-@media (max-height:560px) and (orientation:landscape){.pairUi{padding:10px}.pairUi p{margin:4px auto;font-size:13px}.pairUi canvas{width:min(100%,56dvh)!important;max-height:none}}
+.pairUi .pairCard,#calPhone{flex-direction:column;gap:14px}
+.pairUi .pairWords,#calPhone .pairWords{flex:none}
+.pairUi .pairPicture{width:min(100%,56dvh)}
+.pairUi .pairCode{width:min(100%,62dvh)}
+.pairUi .pairCard[data-phase=waiting] .pairCode{width:min(100%,34dvh)}
+.pairUi .pairCard[data-phase=waiting]:has(.pairCode:not([hidden])) .pairPicture{width:min(100%,34dvh)}
+.pairUi strong,#calPhone strong{font-size:clamp(24px,4.4dvh,36px);color:#e4ff89}
+.pairUi p,#calPhone p{margin:6px auto;color:#cad4d7}
+#calPhone .pairPicture{width:min(100%,38dvh)}
+#calPhone .pairCode,#calPhone[data-phase=waiting] .pairCode{width:min(100%,24dvh)}
+#calPhone[data-phase=waiting]:has(.pairCode:not([hidden])) .pairPicture{width:min(100%,26dvh)}
+#calPhone{margin-bottom:18px}
+#cal.away>:is(h2,#detail,.meter){display:none}
+@media(max-width:560px){
+ #setup{flex-wrap:wrap}
+ #setup .pairPicture{width:28vw}
+ #setup .pairCode{width:min(62vw,240px);margin:6px auto}
+ #setup[data-phase=code] .pairWords{flex:1 1 100%;text-align:center}
+}
+.pairUi>button{font:700 15px system-ui;color:white;background:#27323a;border:0;padding:12px 22px;border-radius:8px;cursor:pointer;margin-top:14px}

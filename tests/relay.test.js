@@ -60,7 +60,7 @@ function end(role,extra={}){
  }
  const peer=new VideoPeer({role,Peer,
   onState:(state,reason)=>events.push({state,reason}),
-  onTrack:(track,info)=>tracks.push({track,info}),
+  onTrack:(track,info,receiver)=>tracks.push({track,info,receiver}),
   send:m=>messages.push(JSON.parse(JSON.stringify(m))),...extra})
  return {peer,events,messages,connections,tracks,get pc(){return connections.at(-1)}}
 }
@@ -88,6 +88,7 @@ test('real signaling shapes serialize and pair one send-only track without publi
  assert.deepEqual(host.tracks[0].info,info)
  assert.equal(host.tracks[0].track,host.pc.received)
  assert.equal(host.pc.receiver.jitterBufferTarget,0)
+ assert.equal(host.tracks[0].receiver,host.pc.receiver)
  assert.equal(phone.pc.tx.track,source.track)
  assert.equal(phone.pc.tx.options.direction,'sendonly')
  assert.equal(source.track.contentHint,'motion')

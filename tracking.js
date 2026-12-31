@@ -1,7 +1,8 @@
 // A player may lean over their phone to start it and then take several steps
 // back. Refit from an already observed, stable window. Continue delivering
 // strikes during that window, without an extra countdown or a second player.
-import {Hands as CoreHands} from './hands.js'
+import {Hands as CoreHands} from './hands.js?v=60'
+import {sizeOf} from './body-scale.js?v=60'
 const median=xs=>xs.sort((a,b)=>a-b)[xs.length>>1]
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const good=(p,i)=>p?.[i]?.slice(0,2).every(Number.isFinite)&&(p[i][3]??1)>.33
@@ -9,7 +10,7 @@ function body(frame){
  const {p,aspect=1,t}=frame
  if(!Number.isFinite(t)||!(aspect>0&&aspect<6)||![0,11,12].every(i=>good(p,i)))return
  const w=Math.hypot(p[11][0]-p[12][0],(p[11][1]-p[12][1])/aspect)
- if(w<.055||w>.94)return
+ if(w<.055*sizeOf(frame)||w>.94)return
  return {t,x:p[0][0],y:p[0][1]/aspect,w,frame}
 }
 export class Hands extends CoreHands {
@@ -47,16 +48,18 @@ export class Hands extends CoreHands {
  }
  update(frame){
   const a=body(frame)
-  if(a)this.rescale(a)
+  if(frame.turned){this.recent=[];this.shift=null}
+  else if(a)this.rescale(a)
   const r=super.update(frame)
   if(!r.ready)return r
   if(this.anchorTime===frame.t){r.recentered=true;r.calibration=this.base}
-  const visible=[15,16].map(i=>good(frame.p,i)&&frame.p[i][0]>-.06&&frame.p[i][0]<1.06&&frame.p[i][1]>-.06&&frame.p[i][1]<1.06)
+  const [left,right,top,bottom]=frame.edges||[0,1,0,1]
+  const visible=[15,16].map(i=>good(frame.p,i)&&frame.p[i][0]>left-.06&&frame.p[i][0]<right+.06&&frame.p[i][1]>top-.06&&frame.p[i][1]<bottom+.06)
   const bothOut=visible.every(x=>!x)
   if(!bothOut||this.lastArm==null)this.lastArm=frame.t
   if(bothOut&&frame.t-this.lastArm>540){
    r.note='Both hands out of view'
-   r.framing='Step back so the camera sees both hands'
+   r.framing='Step back'
    if(frame.t-this.lastArm>1350){
     r.guard=[false,false];r.duck=false;r.lean=0
     r.valid=r.ready=false

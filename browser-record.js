@@ -1,6 +1,6 @@
 // The host records only the video track. Never pass the microphone, signaling
 // details or the original stream to the encoder or the storage layer.
-import {saveClip, reportClip} from './browser-fights.js?v=50'
+import {saveClip, reportClip} from './browser-fights.js?v=60'
 
 const formats = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1.42E01E', 'video/mp4']
 const maxBacklog = 16 * 1024 * 1024
@@ -46,9 +46,10 @@ export class SessionRecorder {
       await saveClip(meta, blob)
       this.saved = meta
       reportClip(this.roundId, this.clipId, this.status, meta)
-    }).catch(e => this.fail(e?.name === 'QuotaExceededError'
-      ? 'Browser storage is full.' : 'Check browser storage.'))
-      .finally(() => { this.size -= bytes })
+    }).catch(e => {
+      this.cause = e
+      this.fail(e?.name === 'QuotaExceededError' ? 'The disk is full.' : 'Check browser storage.')
+    }).finally(() => { this.size -= bytes })
   }
 
   start(stream) {

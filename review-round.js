@@ -1,20 +1,21 @@
 // Build from the immutable events, not from a new detector run. The
 // silhouettes are the actual contact map that was used for this strike.
-import {restore} from './map-log.js?v=49'
-import {toRing} from './strikes.js'
-import {reasons} from './tutorial.js?v=50'
+import {restore} from './map-log.js?v=60'
+import {toRing} from './strikes.js?v=60'
+import {reasons} from './tutorial.js?v=60'
 
 export function shotsIn(pages){
  const shots=new Map()
  for(const page of pages)for(const e of page.events||[]){
-  if(!Number.isSafeInteger(e.number)||e.number<1)continue
+  const foot=e.limb==='foot',id=foot?'kick'+e.kick:e.number
+  if(!Number.isSafeInteger(foot?e.kick:id)||(foot?e.kick:id)<1)continue
   const key={punch:'punch',hit:'hit',shotReceipt:'receipt',shotTiming:'timing',recovery:'recovery'}[e.type]
   if(!key||typeof key!=='string')continue
-  let shot=shots.get(e.number)
-  if(!shot)shots.set(e.number,shot={})
+  let shot=shots.get(id)
+  if(!shot)shots.set(id,shot={})
   shot[key]=e
  }
- return [...shots.values()].filter(s=>s.punch).sort((a,b)=>a.punch.number-b.punch.number)
+ return [...shots.values()].filter(s=>s.punch).sort((a,b)=>a.punch.limb||b.punch.limb?a.punch.at-b.punch.at:a.punch.number-b.punch.number)
 }
 
 export function clipPosition(punch,clips=[]){
@@ -39,33 +40,38 @@ const why={
  tired:'Your stamina was low.',push:'Both arms came forward together.',
  reach:'A reach was detected.',slow:'Little motion was visible.'
 }
+const kickAdvice=e=>e.braced?'He was ready for that one. Punch first, then kick.':e.counter?'A kick straight back after your defence.':
+ e.under?'His guard was high. The kick went under it.':e.decision?.prepared?'A fresh kick lands hardest.':'It counts. A punch in between makes the next one stronger.'
 export function describeShot({punch:e,receipt:r,timing:t,recovery,hit}){
  const broke=e.guardBreak||hit?.guardBreak||/\bBreak\b/.test(r?.status)
- const status=e.missed?'Miss':e.blocked?'Blocked':e.braced?'Braced':e.weak?'Light':broke?'Guard break':e.counter?'Counter':'Clean'
+ const status=e.missed?'Miss':e.blocked?'Blocked':e.braced?'Braced':e.weak?e.drill?'Hit':'Light':broke?'Guard break':e.counter?'Counter':'Clean'
  const zone=e.missed?r?.direction||e.contact?.missDirection:e.blocked?e.contact?.zone:e.zone
  const braces=Object.hasOwn(reasons,e.braceReason)?reasons[e.braceReason]:null
  const light=(e.decision?.weakReasons||r?.weakReasons||[]).map(k=>why[k]).filter(Boolean)
- const advice=e.missed?'The ring shows the estimated aim, outside the scoring target.':
+ const foot=e.limb==='foot'
+ const advice=foot?kickAdvice(e):e.missed?'The ring shows the estimated aim, outside the scoring target.':
   e.blocked?'Your punch met the '+(zone||'guard')+' before it could land.':
-  e.braced?braces?.join('. ')||'He was set for the shot. It did less damage. Change height or wait a beat.':e.weak?light.join(' ')||'A short or unclear stroke did no damage.':
+  e.braced?braces?.join('. ')||'He was set for the shot. It did less damage. Change height or wait a beat.':
+  e.weak&&!e.drill?light.join(' ')||'A short or unclear stroke did no damage.':e.contact?.assisted?'Close enough. It counts.':
   broke?'You broke through the guard and left an opening.':
   e.counter?'A clean reply in the opening after your defence.':
   r?.timing==='Early'?'Contact came before the counter window.':
-  r?.timing==='Late'?'Contact came after the counter window.':'You found an opening.'
+  r?.timing==='Late'?'Contact came after the counter window.':e.drill?'It counts.':'You found an opening.'
  const marks=e.decision?.judged
- const hand=e.hand==='left'?'Left':'Right'
+ const hand=(e.hand==='left'?'Left':'Right')+(foot?' leg':'')
  const clock=(e.at/1000).toFixed(1)+'s'
  const speed=Number.isFinite(t?.visibleSpeed)?t.visibleSpeed.toFixed(1)+' shoulder widths/s on screen'+(t.visibleMethod==='partial'?' (partial)':''):''
  return {status,zone,advice,hand,clock,marks,extension:ms(t?.estimatedOutMs),
-  recovery:ms(recovery?.returnMs),style:t?.motion||'Unclassified',speed,change:t?.change||'',
-  label:['#'+e.number,clock,hand,status,zone].filter(Boolean).join(' · ')}
+  recovery:ms(recovery?.returnMs),style:foot?'Kick':t?.motion||'Unclassified',speed,change:t?.change||'',
+  label:[foot?'Kick '+e.kick:'#'+e.number,clock,hand,status,zone].filter(Boolean).join(' · ')}
 }
 
 export function drawContact(canvas,punch){
  try{
   const map=restore(punch.contact?.geometry)
-  if(!map||!Number.isFinite(punch.aim?.x)||!Number.isFinite(punch.aim?.y))return false
-  const aim=toRing(punch.aim,map.width)
+  const placed=punch.limb==='foot'||punch.contact?.assisted?punch.contact:null,spot=placed??punch.aim
+  if(!map||!Number.isFinite(spot?.x)||!Number.isFinite(spot?.y))return false
+  const aim=placed??toRing(punch.aim,map.width)
   const c=canvas.getContext('2d')
   const w=canvas.width,h=canvas.height
   const scale=Math.min(w/Math.max(780,Math.abs(aim.x)*2+75),h/Math.max(790,Math.abs(aim.y-420)*2+75))
@@ -139,6 +145,7 @@ export function mountReview(panel,shots,round,play,cancel=()=>{}){
   canvas.setAttribute('aria-label',d.label)
   note.textContent=(visible?'White ring = estimated aim at contact. ':'')+'Timings and clip positions are approximate. Compare similar punches only.'
   title.textContent=[d.style,d.status,d.zone,d.marks!=null?d.marks+' marks':''].filter(Boolean).join('  /  ')
+  times.hidden=punch.limb==='foot'
   times.textContent='Extension '+d.extension+(d.change?' · '+d.change:'')+(d.recovery!=='unclear'?' · Return '+d.recovery:'')
   pace.textContent=d.speed;pace.hidden=!d.speed
   advice.textContent=d.advice

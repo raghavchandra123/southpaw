@@ -5,6 +5,8 @@ const finite=Number.isFinite
 const optional=n=>finite(n)?n:null
 const dispose=image=>{try{image?.close()}catch{}}
 const stallMs=500
+// The camera is at fault, and no other tracker would get more out of it.
+const quiet=message=>Object.assign(Error(message),{camera:true})
 
 function rotated(frame,w,h){
   // A VideoFrame may carry its orientation as metadata. A WebGL upload can
@@ -29,14 +31,17 @@ export class FrameSource {
     this.shift=0
     this.last=null
     this.closed=false
+    this.turned=false
   }
 
   start(){
     if(this.closed||this.source)return this
     if(this.track?.readyState==='ended'){
-      this.fail(Error('Camera track ended'))
+      this.fail(quiet('Camera track ended'))
       return this
     }
+    // A picture that already stands there is not a new one.
+    this.decoded=this.pictures()
     if(this.preferProcessor&&this.track&&typeof MediaStreamTrackProcessor==='function'){
       try{
         const processor=new MediaStreamTrackProcessor({track:this.track,maxBufferSize:1})
@@ -83,16 +88,29 @@ export class FrameSource {
     this.onError(error)
   }
 
+  pictures(){
+    const n=this.video?.getVideoPlaybackQuality?.().totalVideoFrames
+    return n>0?n:null
+  }
+
+  // The browser decoded next to nothing since the last delivery, so the link
+  // itself is quiet and no other path has more to offer.
+  silent(){
+    const n=this.pictures()
+    return n!==null&&this.counted!=null&&n-this.counted<5
+  }
+
   watch(source){
     this.source=source
     this.fresh=performance.now()
     // Do not allocate or cancel a timer for each video sample.
     const check=()=>{
       if(this.closed||this.source!==source)return
-      const delay=stallMs-(performance.now()-this.fresh)
-      if(delay>0)this.timer=setTimeout(check,delay)
-      else if(this.track?.readyState==='ended')this.fail(Error('Camera track ended'))
-      else if(source==='raf')this.fail(Error('No new camera frames'))
+      const still=performance.now()-this.fresh,silent=source!=='raf'&&this.silent()
+      if(still<stallMs)this.timer=setTimeout(check,stallMs-still)
+      else if(this.track?.readyState==='ended')this.fail(quiet('Camera track ended'))
+      else if(silent&&still<3*stallMs)this.timer=setTimeout(check,Math.min(stallMs,3*stallMs-still))
+      else if(silent||source==='raf')this.fail(quiet('No new camera frames'))
       else this.useVideo(source==='rvfc')
     }
     this.timer=setTimeout(check,stallMs)
@@ -104,12 +122,13 @@ export class FrameSource {
         const {done,value:frame}=await reader.read()
         if(this.closed||this.reader!==reader){dispose(frame);return}
         if(done){
-          if(this.track.readyState==='ended')this.fail(Error('Camera track ended'))
+          if(this.track.readyState==='ended')this.fail(quiet('Camera track ended'))
           else this.useVideo()
           return
         }
         const w=frame.displayWidth,h=frame.displayHeight
-        if(!w||!h||!finite(frame.timestamp)||rotated(frame,this.video?.videoWidth,this.video?.videoHeight)){
+        this.turned=rotated(frame,this.video?.videoWidth,this.video?.videoHeight)
+        if(!w||!h||!finite(frame.timestamp)||this.turned){
           dispose(frame)
           this.useVideo()
           return
@@ -196,7 +215,8 @@ export class FrameSource {
     if(!frame&&scale===1&&!this.paint&&typeof VideoFrame==='function'){
       let sample
       try{sample=new VideoFrame(this.video,{timestamp:Math.round(mediaMs*1000)})}catch{}
-      if(sample&&!rotated(sample,w,h)){this.deliver(sample,meta);return}
+      if(sample)this.turned=rotated(sample,w,h)
+      if(sample&&!this.turned){this.deliver(sample,meta);return}
       dispose(sample)
       this.paint=true
     }
@@ -242,6 +262,7 @@ export class FrameSource {
     if(this.closed||meta.source!==this.source){dispose(image);return}
     this.last=meta
     this.fresh=performance.now()
+    this.counted=this.pictures()
     this.errors=0
     try{this.onFrame(image,meta)}
     catch(error){dispose(image);this.fail(error)}

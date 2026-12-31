@@ -1,4 +1,5 @@
-import {toRing} from '../strikes.js'
+import {toRing} from '../strikes.js?v=60'
+import {fairContact} from '../fair-contact.js?v=60'
 
 // Hold the picture actually used by the judge. The defence can change
 // during inference, or after the arm animation has started. A marker on
@@ -7,19 +8,22 @@ export function contactFrame(clip){
  const e=clip.e
  if(e?.type!=='punch')return null
  const at=e.contact?.displayedAt
- if(!Number.isFinite(at)||!Number.isFinite(e.aim?.x)||!Number.isFinite(e.aim?.y))return null
+ const spot=e.limb==='foot'?e.contact:e.aim
+ if(!Number.isFinite(at)||!Number.isFinite(spot?.x)||!Number.isFinite(spot?.y))return null
  return clip.frames.find(f=>f.t===at)??null
 }
 
 export function focusContact(canvas,map,e){
  if(!map||map.t!==e.contact?.displayedAt)return
- const {x,y}=toRing(e.aim,map.width)
- if(!Number.isFinite(x+y))return
+ const foot=e.limb==='foot',at=foot?map.resolve(e.contact.anchor):toRing(e.aim,map.width)
+ if(!at||!Number.isFinite(at.x+at.y))return
  // Only label the shot if the reconstructed picture agrees with the
  // stored verdict. A resize, for instance, must never invent an aim.
- const hit=map.hit(x,y,12)
- if(!hit||hit.zone!==e.contact.zone||hit.pad!==e.contact.pad||
-    hit.anchor?.id!==e.contact.anchor?.id)return
+ const {rule}=e.contact
+ const hit=foot?at:rule?fairContact(map,at,{hand:e.hand,...rule}):map.hit(at.x,at.y,12,e.hand)
+ if(!foot&&(!hit||hit.zone!==e.contact.zone||hit.pad!==e.contact.pad||
+    hit.anchor?.id!==e.contact.anchor?.id))return
+ const {x,y}=hit.assisted?hit:at
  const c=canvas.getContext('2d')
  const scale=canvas.height/900,fit=Math.max(.64,Math.min(1,map.width/735))
  const margin=fit*39

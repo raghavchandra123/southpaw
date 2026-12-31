@@ -1,7 +1,7 @@
 // Experimental timing model. Predicts onset and peak separately using a
 // distribution over time. The cue is relative to the preview timestamp.
 // This is a review-only diagnostic with a 240 ms look-ahead.
-import {model} from './alignment-params.js'
+import {model} from './alignment-params.js?v=60'
 const finite=Number.isFinite
 const span=i=>Math.max(0,Math.min(i,15))
 export function sequence(trail,hand,triggerMs){

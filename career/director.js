@@ -1,19 +1,22 @@
-import {ruling,roundPoints,scored,showCard} from './judging.js'
-import {work} from './camp.js?v=49'
-import {Replay} from './tape.js?v=50'
-import {padInstructions,outstanding} from './pads.js?v=49'
-import {scouting} from '../corner.js?v=48'
-import {scene} from './script/index.js?v=50'
-import {epilogue} from './script/end.js?v=50'
-import {cast,read} from './script/page.js?v=50'
-import {cutaway,setting} from './cuts.js?v=50'
-import {card,roundSpec,nextName} from './calendar.js?v=50'
-import {ending,currentRounds,scorecard,resolveChoice,rememberPage} from './career.js?v=50'
-import {stations} from './round.js?v=50'
-import {Interval,HandChoice,cornerAdvice,briefingMs,speakChoices} from './interval.js?v=50'
-import {$,put,node,money,lineTag,duration} from './book.js?v=50'
-import {opponent} from '../fighters.js'
-import {selection,voiceAvailable} from './sound.js'
+import {ruling,roundPoints,scored,showCard,movesLine} from './judging.js?v=60'
+import {work} from './camp.js?v=60'
+import {Replay} from './tape.js?v=60'
+import {padInstructions,outstanding} from './pads.js?v=60'
+import {scouting} from '../corner.js?v=60'
+import {scene} from './script/index.js?v=60'
+import {epilogue} from './script/end.js?v=60'
+import {cast,read} from './script/page.js?v=60'
+import {cutaway,setting} from './cuts.js?v=60'
+import {card,roundSpec,nextName} from './calendar.js?v=60'
+import {ending,currentRounds,scorecard,resolveChoice,rememberPage} from './career.js?v=60'
+import {stations} from './round.js?v=60'
+import {Interval,HandChoice,cornerAdvice,briefingMs,speakChoices} from './interval.js?v=60'
+import {ScenePlace} from './scene-place.js?v=60'
+import {$,put,node,money,lineTag,duration} from './book.js?v=60'
+import {opponent} from '../fighters.js?v=60'
+import {selection,voiceAvailable} from './sound.js?v=60'
+import {strip} from '../star-strip.js?v=60'
+import {starsOf} from './stars.js?v=60'
 
 const clock=ms=>Math.floor(Math.ceil(ms/1000)/60)+':'+String(Math.ceil(ms/1000)%60).padStart(2,'0')
 function panel(id,src,k){
@@ -35,7 +38,7 @@ function button(side,pick,cash,keys){
 export class Director{
  constructor(book,handlers){
   this.book=book;this.score=book.score;this.handlers=handlers
-  this.hands=new HandChoice()
+  this.hands=new HandChoice();this.bookmark=new ScenePlace()
   this.replay=new Replay($('roundTape'),(text,index,total)=>{
    put('reelTime',(this.studying?'Shot review  ·  '+this.studying.label+' × '+this.studying.count:'Round replay   '+index+' / '+total)+'   ·   '+text.label)
    put('reelTitle',text.headline);put('reelTip',text.tip)
@@ -70,6 +73,7 @@ export class Director{
   this.lessons=tape.lessons||[];this.lessonIndex=0
   const s=this.story,e=card(s)
   this.load(scene(s),{seconds:s.round&&!ending(s)?s.rest:0,automatic:ending(s)||s.automatic,tail:ending(s)?800:4650})
+  if(this.bookmark.open(s,this.i,Date.now())){this.paint();this.meters()}
   put('sceneNumber','Act '+(e.act+1)+'   /   '+e.title)
   this.score.set(selection(s,ending(s)?'closing':'scene'))
  }
@@ -97,16 +101,21 @@ export class Director{
   $('cinema').dataset.closing=String(this.isAfter)
   $('restRule').hidden=$('restBadge').hidden=!this.i.delay
   $('recovered').hidden=!corner
+  const stars=corner?strip(lived,{drop:true,tick:true}):null
+  $('cornerStars').replaceChildren(...stars?[stars]:[])
+  this.notes=stars?{from:this.last,next:0,lit:starsOf(lived).lit}:null
   if(corner){
    const c=scorecard(s)
    const metric=lived.kind==='fight'?c.us+' to '+c.them:lived.value+' / '+lived.goal+' '+(work[lived.focus]||stations[lived.kind]).units
    const label=lived.kind==='fight'?'R'+c.rounds:'Gym bout'
    const cardLine=lived.kind==='fight'&&showCard(s)?'   ·   Card '+metric:''
    put('lastRound',scored(lived)?label+(lived.won?' won  ':' lost  ')+roundPoints(lived).join(' / ')+cardLine:
-    'Training '+(lived.won?'✓':'')+'  /  '+metric+(lived.needMoves?'   ·   '+lived.evades+' / '+lived.needMoves+' evades':''))
-   const performance=lived.pad?lived.pad.rate+'% clean'+(lived.value>=lived.goal&&!lived.won?'   ·   '+outstanding(lived.pad):''):
+    'Training '+(lived.won?'✓':'')+'  /  '+metric+(lived.needMoves?'   ·   '+movesLine(lived):''))
+   const performance=lived.pad?lived.pad.rate+(lived.pad.minimum?'% clean':'% on the pads')+(lived.value>=lived.goal&&!lived.won?'   ·   '+outstanding(lived.pad):''):
     (scored(lived)?ruling(lived)+'   ·   ':'')+lived.clean+' clean'+(lived.attacks?'   ·   '+lived.guarded+' / '+lived.attacks+' defended':'')
    put('cornerNumbers',performance+(lived.extension?'   ·   ~'+Math.round(lived.extension/10)*10+' ms':''))
+   $('lastRound').hidden=!!stars&&!scored(lived)
+   $('cornerNumbers').hidden=!!stars
   }
   this.brief();this.paint();this.meters()
  }
@@ -288,6 +297,9 @@ export class Director{
   const dt=Math.min(350,Math.max(0,t-this.last))
   this.last=t
   if(!this.studying)i.tick(dt,!!this.score.speaking)
+  if(!this.isAfter)this.bookmark.keep(i,Date.now())
+  const n=this.notes
+  if(n&&n.next<n.lit&&t-n.from>=250*(n.next+1))this.score.fx.play('star'+n.next++)
   if(!this.keys&&t-this.lastGesture>225&&this.lastGesture!==-Infinity){
    this.lastGesture=-Infinity
    this.hands.reset();this.hands.note='Step into view';this.gesture()
@@ -305,7 +317,7 @@ export class Director{
  }
  done(){
   const after=this.isAfter
-  if(!after)rememberPage(this.story,this.i.where,this.i.review)
+  if(!after){rememberPage(this.story,this.i.where,this.i.review);this.bookmark.clear()}
   this.stop()
   if(after)this.handlers.after()
   else this.handlers.ready()

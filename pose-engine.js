@@ -1,11 +1,19 @@
-// A camera frame changes hands exactly once. The sender owns the latest waiting
-// frame, the worker owns the running one. There is no growing video queue.
+// A camera frame changes hands exactly once. The sender owns the waiting
+// frames, the worker owns the running one. A network link delivers frames in
+// bursts, so its owner may allow some to wait and be tracked in order. A worker
+// with no idle moment for this long is behind, and only the latest frame waits.
+// Half a second of held frames takes a healthy worker 100-300 ms.
+const behindMs = 400
+// With more than `backlog` waiting, a frame whose neighbours are this close
+// gives way, so 60 a second catches up at 30. A full queue may leave gaps up to
+// `widestMs`. Only then does the oldest frame go.
+const backlog = 3, closeMs = 42, widestMs = 90
 const noop = () => {}
 const spawn = url => new Worker(url, {type:'classic', name:'Southpaw pose'})
 // A cold Pages load fetches the model and one WASM binary (~15 MB). Allow
 // time for that transfer before terminating the worker and downloading again.
 // The local receiver serves its scripts from the origin root.
-const workerURL = new URL('./pose-worker.js', import.meta.url)
+const workerURL = new URL('./pose-worker.js?v=60', import.meta.url)
 const startupMs = workerURL.protocol==='https:' && workerURL.pathname!=='/pose-worker.js' ? 45000 : 8000
 function release(image) {
   try { image?.close?.() } catch {}
@@ -13,7 +21,7 @@ function release(image) {
 
 export class PoseEngine {
   constructor({onResult=noop, onError=noop, onReady=noop, workerFactory=spawn,
-               delegate='GPU', startTimeoutMs=startupMs, frameTimeoutMs=1800}={}) {
+               delegate='GPU', startTimeoutMs=startupMs, frameTimeoutMs=1800, waiting=1}={}) {
     this.onResult = onResult
     this.onError = onError
     this.onReady = onReady
@@ -22,6 +30,8 @@ export class PoseEngine {
     this.startTimeoutMs = startTimeoutMs
     this.frameTimeoutMs = frameTimeoutMs
     this.closed = this.ready = false
+    this.waiting = waiting
+    this.queue = []
     this.dropped = 0
     this.seq = 0
     this.last = -Infinity
@@ -73,21 +83,42 @@ export class PoseEngine {
       return false
     }
     this.last = meta.mediaMs
-    if (this.pending) {
-      release(this.pending.image)
-      this.dropped++
-    }
-    this.pending = {image,meta,queued:performance.now()}
+    const queued = performance.now()
+    const room = this.running && queued-this.busy <= behindMs ? this.waiting : 1
+    this.queue.push({image,meta,queued})
+    this.trim(room)
     this.pump()
     return !this.closed
   }
 
-  pump() {
-    if (!this.ready || this.running || !this.pending) return
-    const {image,meta,queued} = this.pending
-    this.pending = null
-    const id = ++this.seq
-    this.running = {id,meta,queued,sent:performance.now()}
+  trim(room) {
+    while (this.queue.length > room) this.drop(room > 1 ? this.spare(widestMs) : 0)
+    for (let i; room > 1 && this.queue.length > backlog && (i = this.spare(closeMs)) !== -1;) this.drop(i)
+  }
+
+  // The waiting frame that would leave the smallest gap, if it is small enough.
+  // The newest one is never spare.
+  spare(most) {
+    const times = [this.running?.meta.mediaMs ?? -Infinity, ...this.queue.map(f => f.meta.mediaMs)]
+    let best = -1
+    for (let i = 0; i < this.queue.length-1; i++) {
+      const gap = times[i+2]-times[i]
+      if (gap <= most) { most = gap-.5; best = i }
+    }
+    return best
+  }
+
+  drop(i) {
+    release(this.queue.splice(Math.max(0, i), 1)[0].image)
+    this.dropped++
+  }
+
+  pump(from) {
+    if (!this.ready || this.running || !this.queue.length) return
+    const {image,meta,queued} = this.queue.shift()
+    const id = ++this.seq, sent = performance.now()
+    this.busy = from ?? sent
+    this.running = {id,meta,queued,sent}
     try {
       this.watch(this.frameTimeoutMs, 'Pose inference timed out.')
       // Pass the actual source timestamp. Never feed processing or network
@@ -116,9 +147,9 @@ export class PoseEngine {
     this.running = null
     const delegate = this.delegate
     // Dispatch the waiting image before invoking potentially expensive game logic.
-    this.pump()
+    this.pump(this.busy)
     if (!this.closed) this.onResult({
-      meta, p:m.p, world:m.world, ms:m.ms, delegate,
+      meta, p:m.p, world:m.world, ms:m.ms, search:m.search ?? null, delegate,
       queueMs:sent-queued, turnaroundMs:at-sent, dropped:this.dropped
     })
   }
@@ -153,11 +184,7 @@ export class PoseEngine {
     if (this.closed) return
     this.closed = true
     this.stopWorker()
-    if (this.pending) {
-      release(this.pending.image)
-      this.pending = null
-      this.dropped++
-    }
+    this.trim(0)
     this.reject?.(reason)
     this.resolve = this.reject = null
   }

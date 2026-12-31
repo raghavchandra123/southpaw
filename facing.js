@@ -1,10 +1,11 @@
+import {least} from './body-scale.js?v=60'
 // Restrict only low-hand movement during a loss of facing. A hook or
 // cross may temporarily reverse shoulder order while still boxing.
 export function offTask(history,i){
  const z=history.at(-1)
  if(!z)return false
  const a=z.arms[i],b=z.arms[1-i]
- const w=Math.max(.04,z.w)
+ const w=Math.max(least(.04,z),z.w)
  const turned=a.sx+b.sx<0&&Math.max(a.deep,b.deep)<0
  const outside=a.nx0<0||a.nx0>1
  if((turned||outside)&&Math.min(a.y,b.y)>.30*w&&

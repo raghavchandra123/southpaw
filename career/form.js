@@ -1,4 +1,4 @@
-import {scored} from './judging.js'
+import {scored} from './judging.js?v=60'
 
 // Keep a round summary in the career. Per-shot paths and camera data
 // belong exclusively to the local recordings library.

@@ -1,3 +1,4 @@
+import {least} from './body-scale.js?v=60'
 // A hand travelling into a rolled guard can look like a punch as the
 // shoulder rotates. Test the wrist, elbow and offhand together. No new
 // camera frame, or signal computed after the decision, enters the check.
@@ -7,7 +8,7 @@ export function shielding(history,i,a,last=[]){
  const p=z.arms[i],o=z.arms[1-i]
  const path=history.filter(r=>z.t-r.t>=55&&z.t-r.t<=245)
  if(path.length<2)return false
- const w=Math.max(.055,z.w,...path.map(r=>r.w))
+ const w=Math.max(least(.055,z),z.w,...path.map(r=>r.w))
  const same=z.t-last[i],gap=z.t-last[1-i]
  if(p.vis>.55&&p.ev>.6&&o.vis>.6){
   const tilt=(o.sy-p.sy)/w
@@ -79,7 +80,7 @@ function ambiguous(history,i,a,gap){
  const z=history?.at(-1)
  if(!z||!a)return
  const p=z.arms[i],o=z.arms[1-i]
- const w=Math.max(.055,z.w,...history.filter(r=>z.t-r.t<230).map(r=>r.w))
+ const w=Math.max(least(.055,z),z.w,...history.filter(r=>z.t-r.t<230).map(r=>r.w))
  if(a.cover&&p.reach<.80&&o.reach<.70&&p.deep<.20&&p.zf<.15&&o.deep>.35&&o.zf>.20&&
     Math.hypot(p.nx+o.nx,p.ny-o.ny)<.17*w)return 'overlap'
  // On a fast combination both wrists can streak across the screen

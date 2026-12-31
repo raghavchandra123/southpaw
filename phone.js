@@ -1,44 +1,132 @@
-import {phoneLink} from './pair-phone.js'
-import {Uplink} from './uplink.js'
-import {PoseEngine} from './pose-engine.js'
-import {FrameSource} from './frame-source.js'
+import {phoneLink} from './pair-phone.js?v=60'
+import {words} from './pair-ui.js?v=60'
+import {picture} from './pair-art.js?v=60'
+import {Uplink} from './uplink.js?v=60'
+import {PoseEngine} from './pose-engine.js?v=60'
+import {FrameSource} from './frame-source.js?v=60'
+import {openCamera,zoomOut,cameraReport,cameraLine,browserBuild,Rate} from './camera-view.js?v=60'
+import {Exposure} from './exposure.js?v=60'
+import {Level} from './level.js?v=60'
+import {CameraRetry} from './camera-retry.js?v=60'
+import {askCamera,watchPictures} from './camera-watch.js?v=60'
 const $=q=>document.querySelector(q),v=$('video'),c=$('canvas'),ctx=c.getContext('2d')
 const now=()=>performance.now(),status=s=>$('#status').textContent=s
-let ws,seq=0,front=true,stream,lock,active=false,ready=false,closing=false,gen=0
+let install=null,offered=false
+let ws,seq=0,front=true,stream,active=false,ready=false,gen=0
+let wanted=true,allowed=false,starting=false,problem=null,shown=null,unlinkedAt=now()
+let permission=null,told,lock=null,locking=false,movedAt=now(),hiddenAt=0
 let streamId=0,rec=null,local=null,link=null,previewAt=0,remote=false,sourceRate=null
-let reportTimer,monitorRequest
-let remoteRate=null,visible=false,fallbackReason='',opticalUntil=0
+let reportTimer,monitorRequest,level
+let remoteRate=null,visible=false,fallbackReason=''
+let camera=null,build={}
+void browserBuild().then(b=>{build=b})
 function send(x){
  if(ws?.readyState!==1||ws.bufferedAmount>65536)return false
  ws.send(JSON.stringify(x));return true
 }
+const paired=()=>!['scan','used','replaced','elsewhere'].includes(ws.pairing.phase)
+// A tap can help only if there is a Mac to film for, or a permission to give.
+function tappable(){
+ if(!paired()||starting||problem==='denied')return false
+ return !!stream||ready||!ws.pairing.fresh&&(!allowed||problem==='busy')
+}
+function step(){
+ const {phase,since,fresh,known}=ws.pairing,waited=now()-since
+ if(!paired())return phase
+ if(problem&&!(fresh&&!ready))return problem
+ if(starting)return 'starting'
+ if(ready)return stream?null:fresh&&known?'other':'linked'
+ if(phase!=='seeking')return phase
+ return fresh?waited>9000?'again':phase:waited>5000?'alone':phase
+}
+// One picture and a few words, unless the camera image itself says it.
+function show(){
+ const name=step()
+ $('#start').hidden=$('#flip').hidden=!tappable()
+ for(const style of ['primary','big'])$('#start').classList.toggle(style,!stream)
+ $('#install').hidden=!offered||!ready||!!problem||ws.pairing.fresh
+ tell()
+ void stayAwake()
+ $('#picture').hidden=!name
+ $('#view').classList.toggle('waiting',!!name)
+ if(name===shown)return
+ shown=name
+ if(!name)return showRates()
+ const [art,say,more]=words.phone[name]
+ $('#picture').innerHTML=picture(art)
+ status(say);$('#rates').textContent=more
+}
+// The Mac shows what the phone needs, so nobody waits for nothing.
+function tell(){
+ if(!ready)return
+ const need=document.hidden?'away':stream||starting||problem==='retry'?null:['denied','busy'].includes(problem)?problem:'tap'
+ if(need!==told&&send({type:'need',need}))told=need
+}
+// The phone stands across the room, and a dark phone cannot be found. It stays
+// lit while it films, and for a good while after anything last happened.
+async function stayAwake(){
+ const lit=wanted&&!document.hidden&&paired()&&(!!stream&&ready||now()-movedAt<PATIENCE)
+ if(!lit){
+  const old=lock
+  lock=null
+  old?.release().catch(()=>{})
+ }
+ if(!lit||lock||locking||!navigator.wakeLock)return
+ locking=true
+ try{
+  const mine=lock=await navigator.wakeLock.request('screen')
+  mine.addEventListener('release',()=>{if(lock===mine)lock=null})
+ }catch{}finally{locking=false}
+}
+// With the player's permission the camera needs no tap, but only for a Mac that
+// the player has chosen before. A link may lead to somebody else's.
+function begin(){
+ if(wanted&&allowed&&!ws.pairing.fresh&&!stream&&!starting&&!document.hidden&&paired()&&(ready||now()-unlinkedAt<REST))void start()
+}
 function connect(){
- if(closing||ws?.readyState===0||ws?.readyState===1)return
- const s=ws=phoneLink()
- s.onopen=()=>send({type:'auth'})
- s.onmessage=e=>{
-  if(ws!==s)return
+ ws=phoneLink()
+ ws.onpairing=()=>{
+  if((!paired()||ws.pairing.fresh)&&(stream||starting))stop()
+  begin();offer();show()
+ }
+ ws.onopen=()=>send({type:'auth'})
+ ws.onmessage=e=>{
   const t=now(),m=JSON.parse(e.data)
-  if(m.type==='ready'){
-   ready=true;$('#start').disabled=false;status(active?'Tracking':'Mac connected')
-   if(active){link?.reconnected();send({type:'info',rtc:{type:'hello',streamId}})}
-  }
+  if(m.type==='ready'){ready=true;told=undefined;movedAt=now();share();begin();offer();show()}
   if(m.type!=='ping')return
-  if(m.optical)opticalUntil=t+1800
   if(Number.isFinite(m.a))send({type:'sync',id:m.id,a:m.a,b:t,c:now()})
   if(m.acceptVideo)link?.invite(m.id)
   if(m.rtc)void link?.signal(m.id,m.rtc)
  }
- s.onclose=e=>{
-  if(ws!==s)return
-  ready=false;$('#start').disabled=!stream
-  stop();status('Pair again with a fresh code from your Mac.')
- }
+ // The camera stays warm for a moment. Most interruptions are short.
+ ws.onclose=()=>{ready=false;unlinkedAt=movedAt=now();unshare();show()}
+ show()
+ setInterval(()=>{
+  if(stream&&!ready&&!starting&&now()-unlinkedAt>REST)stop()
+  show()
+ },1000)
 }
+const REST=30000,PATIENCE=600000
+function share(){
+ if(!active||!ready||link||ws.pairing.fresh)return
+ const id=gen
+ remote=false;remoteRate=null
+ link=new Uplink({send:(rtc,to)=>send({type:'info',to,rtc}),enabled:$('#route').value!=='pixel'&&typeof RTCPeerConnection!=='undefined',
+  onLocal:reason=>void localStart(id,reason),onPreview:m=>{
+   if(id!==gen)return
+   if(!remote){remote=true;localStop()}
+   remoteRate=m.fps;posePreview(m.p)
+  }})
+ link.start(stream,{...describe(),camera:report()})
+}
+function unshare(){link?.close();link=null;localStop();remote=visible=false;ctx.clearRect(0,0,c.width,c.height)}
 function describe(){
  const settings=stream.getVideoTracks()[0].getSettings()
- return {streamId,rate:settings.frameRate||0,lens:settings.facingMode||(front?'user':'environment'),
-  recordStartMs:rec?.startedMs??null,recording:rec?.status||'Off'}
+ return {streamId,rate:camera.rate.fps,lens:settings.facingMode||(front?'user':'environment'),zoom:settings.zoom??null,
+  recordStartMs:rec?.startedMs??null,recording:rec?.status||'Off',tilt:level?.tilt??null}
+}
+function report(){
+ return cameraReport(stream.getVideoTracks()[0],v,{...camera,fps:camera.rate.fps,state:camera.exposure.state(),build})
 }
 function posePreview(p){
  visible=!!p
@@ -58,16 +146,31 @@ function posePreview(p){
  }
 }
 function showRates(){
- if(!active||!stream)return
+ if(!active||!stream||shown)return
  const w=v.videoWidth,h=v.videoHeight
  if(w&&h&&(c.width!==w||c.height!==h)){
   c.width=w;c.height=h;$('#view').style.aspectRatio=w+'/'+h
  }
  const rate=remote?remoteRate:local?.rate
- const fps=n=>Number.isFinite(n)?n.toFixed(1):'…'
- const step=remote?'Mac via WebRTC':local?.model?'Pixel compatibility':local?.engine?'Pixel worker':'Connecting'
- $('#rates').textContent=w+' × '+h+'  /  '+fps(sourceRate)+' preview fps  /  '+fps(rate)+' tracked fps  /  '+step
- status(!ready?'Reconnecting…':!rate?remote?'Tracking on Mac…':local?'Starting Pixel tracking…':'Connecting video to Mac…':visible?'Pose visible':'Step into view')
+ const fps=n=>Number.isFinite(n)?Math.round(n):'…'
+ const step=remote?'Mac':local?.model?'Pixel only (slow)':local?.engine?'Pixel only':'connecting'
+ const up=level?.tilt==null?'tilt unknown':'up '+Math.round(level.tilt*180/Math.PI)+'°'
+ $('#rates').textContent=cameraLine(report())+' · '+up+' → '+step+' '+fps(rate)
+ status(!rate?remote?'Tracking on Mac…':local?'Starting Pixel tracking…':link?.loading?'Mac is loading…':'Connecting video to Mac…':visible?'Pose visible':'Step into view')
+}
+function watchCamera(id){
+ const track=stream.getVideoTracks()[0]
+ let last=-Infinity
+ camera.timer=setInterval(()=>{
+  if(id!==gen||!active)return
+  const t=now(),frames=track.stats?.deliveredFrames
+  camera.fpsFrom=Number.isFinite(frames)?'camera':'preview'
+  camera.rate.add(t,frames??camera.presented)
+  if(camera.exposure.steady&&t-last<580)return
+  last=t
+  camera.light=brightness()
+  void camera.exposure.tick(t,camera.light,camera.rate.fps)
+ },200)
 }
 function monitor(id){
  // Report recording state and Mac feedback independently of the preview.
@@ -78,6 +181,7 @@ function monitor(id){
  }
  const sample=(_,m)=>{
   if(id!==gen||!active)return
+  camera.presented=m.presentedFrames
   if(!base||m.mediaTime<base.mediaTime||m.presentedFrames<base.presentedFrames)base=m
   const dt=m.mediaTime-base.mediaTime
   if(dt>=.75){
@@ -93,7 +197,7 @@ function monitor(id){
   if(id!==gen||!active)return
   if(now()-lastSample>1500){sourceRate=null;base=null}
   showRates()
-  void link?.report({fps:sourceRate,recording:rec.status,recordError:rec.error||''})
+  void link?.report({fps:sourceRate,light:camera.light,camera:report(),recording:rec.status,recordError:rec.error||'',tilt:level.tilt})
  },900)
 }
 function localStop(){
@@ -105,14 +209,14 @@ function localStop(){
  if(r.raf!=null)cancelAnimationFrame(r.raf)
 }
 const probe=document.createElement('canvas')
-probe.width=probe.height=8
+probe.width=probe.height=32
 const px=probe.getContext('2d',{willReadFrequently:true})
-function brightness(t){
- if(t>=opticalUntil)return 0
- px.drawImage(v,v.videoWidth*.4625,v.videoHeight*.4625,v.videoWidth*.075,v.videoHeight*.075,0,0,8,8)
- const data=px.getImageData(0,0,8,8).data
- let l=0;for(let i=1;i<data.length;i+=4)l+=data[i]/64
- return l
+function brightness(){
+ if(v.readyState<2||!v.videoWidth)return null
+ px.drawImage(v,v.videoWidth*.15,v.videoHeight*.1,v.videoWidth*.7,v.videoHeight*.85,0,0,32,32)
+ const d=px.getImageData(0,0,32,32).data
+ let l=0;for(let i=0;i<d.length;i+=4)l+=.299*d[i]+.587*d[i+1]+.114*d[i+2]
+ return Math.round(l*10/1024)/10
 }
 // These are Pixel-local timestamps. Never compare a remote WebRTC capture
 // estimate against the Pixel clock or apply this check to a Mac preview.
@@ -124,15 +228,17 @@ function tooOld(r,callbackMs,captureMs){
 }
 function publish(r,o){
  if(local!==r||remote||!active)return
- const {meta:m,p,world,ms,delegate}=o,t=m.callbackMs
+ const {meta:m,p,world,ms,delegate,search=null}=o,t=m.callbackMs
  if(tooOld(r,t,m.captureMs))return
  r.frames++
  if(now()-r.at>=950){r.rate=r.frames*1000/(now()-r.at);r.frames=0;r.at=now();showRates()}
  posePreview(p)
- send({type:'frame',seq:seq++,version:3,...r.info,pathId:r.id,
+ const due=now()-r.reported>=950
+ if(due)r.reported=now()
+ send({type:'frame',seq:seq++,version:3,...r.info,tilt:level.tilt,pathId:r.id,rate:camera.rate.fps,...(due?{camera:report()}:{}),
   pipeline:r.model?'pixel-inline':'pixel-worker',fallbackReason,recording:rec.status,recordError:rec.error||'',
   mediaMs:m.mediaMs,presented:m.presented,captureMs:m.captureMs??null,world,t,aspect:m.w/m.h,ms,
-  light:brightness(t),p,w:m.w,h:m.h,delegate,sent:now(),sourceFps:sourceRate,trackedFps:r.rate,
+  light:camera.light,search,p,w:m.w,h:m.h,delegate,sent:now(),sourceFps:sourceRate,trackedFps:r.rate,
   frameSource:m.source,workerMs:o.turnaroundMs,queueMs:o.queueMs,dropped:o.dropped,sourceDropped:r.source?.dropped,staleDropped:r.stale||0})
 }
 async function inline(r){
@@ -164,17 +270,17 @@ async function inline(r){
     const pose=r.model.detectForVideo(v,t),ms=now()-t,round=x=>Math.round(x*1e4)/1e4
     const p=pose.landmarks[0]?.map(a=>[a.x,a.y,a.z,a.visibility??1].map(round))||null
     const world=pose.worldLandmarks[0]?.map(a=>[a.x,a.y,a.z].map(round))||null
-    publish(r,{meta:{mediaMs:m.mediaTime*1e3,callbackMs:t,captureMs:m.captureTime,presented:m.presentedFrames,w:v.videoWidth,h:v.videoHeight,source:'inline'},p,world,ms,delegate:r.delegate})
+    publish(r,{meta:{mediaMs:m.mediaTime*1e3,callbackMs:t,captureMs:m.captureTime,presented:m.presentedFrames,w:v.videoWidth,h:v.videoHeight,source:'inline'},p,world,ms,search:p?null:{state:'off',reason:'inline'},delegate:r.delegate})
     r.errors=0
-   }catch{if(++r.errors>3){stop();status('Tracking interrupted. Restart camera.')}}
+   }catch{if(++r.errors>3)fail()}
   }
   tick()
- }catch(e){if(local===r){stop();status('Pose tracking unavailable. '+e.message.slice(0,85))}}
+ }catch{if(local===r)fail()}
 }
 async function localStart(id,reason){
  if(id!==gen||!active||local)return
  remote=false;fallbackReason=reason||'Local tracking selected'
- const r=local={id:crypto.randomUUID(),at:now(),frames:0,errors:0,info:describe()}
+ const r=local={id:crypto.randomUUID(),at:now(),reported:-Infinity,frames:0,errors:0,info:describe()}
  const fallback=()=>void inline(r)
  try{
   r.engine=new PoseEngine({onError:fallback,onResult:o=>publish(r,o)})
@@ -188,53 +294,101 @@ async function localStart(id,reason){
   r.source.start()
  }catch{fallback()}
 }
+const retry=new CameraRetry({start:()=>{
+ begin()
+ if(!starting&&!stream&&problem==='retry'){problem='busy';show()}
+}})
+function fail(reason='busy'){
+ stop()
+ problem=reason==='busy'&&wanted&&allowed&&!document.hidden&&retry.later()?'retry':reason
+ show()
+}
 async function start(){
- const id=++gen;$('#start').disabled=true;$('#flip').disabled=true
+ const id=++gen
+ starting=true;if(problem!=='retry')problem=null;show()
  try{
-  if(!isSecureContext||!navigator.mediaDevices)throw Error('Open the QR link using HTTPS.')
-  status('Allow camera access on the Pixel')
-  const video={facingMode:{exact:front?'user':'environment'},frameRate:{ideal:60},width:{ideal:1280},height:{ideal:720}}
-  const acquired=await navigator.mediaDevices.getUserMedia({audio:false,video})
+  const {stream:acquired,...opened}=await openCamera(c=>askCamera(x=>navigator.mediaDevices.getUserMedia(x),c,allowed),front?'user':'environment')
   if(id!==gen||document.hidden){acquired.getTracks().forEach(t=>t.stop());return}
   stream=acquired;streamId=Date.now()
   const track=stream.getVideoTracks()[0]
-  track.onended=()=>{if(id===gen){stop();status('Camera stopped. Tap start again.')}}
+  track.onended=()=>{if(id===gen)fail()};watchPictures(track,v,track.onended)
   track.contentHint='motion'
   rec={status:'Off',error:''}
-  $('#start').textContent='Stop camera';$('#start').disabled=false
+  allowed=true
+  $('#start').textContent='Stop camera'
   v.srcObject=stream;await v.play();if(id!==gen)return
+  const zoomed=await zoomOut(track);if(id!==gen)return
+  camera={...opened,zoomed,rate:new Rate(),light:null,exposure:new Exposure(track,zoomed==='zoomed out'?{zoom:track.getSettings().zoom}:{})}
   v.style.transform=c.style.transform=front?'scaleX(-1)':''
-  active=true;$('#guide').style.display='block'
+  active=true;problem=null;retry.works();$('#guide').style.display='block'
+  level=new Level({target:window,front,onChange:showRates});level.start()
   previewAt=-100;remoteRate=sourceRate=null;remote=visible=false
-  const route=$('#route')
-  if(route)route.disabled=true
-  const sendRTC=(rtc,to)=>send({type:'info',to,rtc})
-  link=new Uplink({send:sendRTC,enabled:route?.value!=='pixel'&&typeof RTCPeerConnection!=='undefined',
-    onLocal:reason=>void localStart(id,reason),onPreview:m=>{
-     if(id!==gen)return
-     if(!remote){remote=true;localStop()}
-     remoteRate=m.fps;posePreview(m.p)
-    }})
-  link.start(stream,describe());monitor(id);showRates()
-  try{const wake=await navigator.wakeLock?.request('screen');if(id!==gen){wake?.release().catch(()=>{});return}lock=wake}catch{}
- }catch(e){if(id!==gen)return;stop();status(e.name==='NotAllowedError'?'Allow camera in site permissions, then retry':String(e.message).slice(0,155))}
- finally{if(id===gen){$('#start').disabled=!ready&&!stream;$('#flip').disabled=false}}
+  $('#route').disabled=true
+  share();monitor(id);watchCamera(id)
+ }catch(e){
+  if(id!==gen)return
+  if(e.name!=='NotAllowedError')return fail()
+  allowed=false
+  fail(permission?.state==='denied'?'denied':'ask')
+ }finally{if(id===gen){starting=false;show()}}
 }
 function stop(){
  const wasOpen=!!stream
- ++gen;active=false;remote=false
- clearInterval(reportTimer)
+ ++gen;active=starting=false
+ clearInterval(reportTimer);clearInterval(camera?.timer);camera?.exposure.close()
  if(monitorRequest!=null)v.cancelVideoFrameCallback?.(monitorRequest)
  monitorRequest=null
- link?.close();link=null;localStop()
- $('#start').disabled=!ready;$('#flip').disabled=false
- if($('#route'))$('#route').disabled=false
- stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;const oldLock=lock;lock=null;oldLock?.release().catch(()=>{});ctx.clearRect(0,0,c.width,c.height)
- $('#guide').style.display='none';$('#start').textContent='Start camera';$('#rates').textContent='No frames are being processed.';status('Camera off');if(wasOpen)send({type:'off',streamId})
+ unshare()
+ level?.stop();level=null
+ $('#route').disabled=false
+ stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null
+ $('#guide').style.display='none';$('#start').textContent='Start camera';show();if(wasOpen)send({type:'off',streamId})
 }
-$('#start').onclick=()=>stream?stop():start()
-$('#flip').onclick=()=>{const restart=active;if(restart)stop();front=!front;$('#lens').textContent=front?'01 / FRONT CAMERA':'02 / REAR CAMERA';if(restart)start()}
-window.addEventListener('pagehide',()=>{closing=true;stop();ws?.close()})
-window.addEventListener('pageshow',e=>{if(e.persisted){closing=false;connect()}})
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)stop()})
+$('#start').onclick=()=>{
+ retry.stop();problem=null
+ wanted=!stream
+ if(stream)return stop()
+ unlinkedAt=movedAt=now()
+ if(ws.pairing.fresh){
+  try{localStorage.removeItem('southpaw.offered')}catch{}
+  ws.confirm()
+ }
+ if(!starting)void start()
+}
+$('#flip').onclick=()=>{retry.stop();const restart=active;if(restart)stop();front=!front;$('#lens').textContent=front?'01 / FRONT CAMERA':'02 / REAR CAMERA';if(restart)start()}
+window.addEventListener('pagehide',stop)
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){hiddenAt=Date.now();retry.stop();return stop()}
+ // Stop camera was meant for that evening, not for the next one.
+ if(Date.now()-hiddenAt>PATIENCE)wanted=true
+ unlinkedAt=movedAt=now();problem=null
+ check()
+})
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e;offer();show()})
+// The phone is usually out of reach by now, so the offer comes back on a few
+// visits. Once it was tapped, or the icon exists, it is over.
+const VISITS=5,offers={
+ get count(){try{return +localStorage.getItem('southpaw.offered')||0}catch{return 0}},
+ set count(n){try{localStorage.setItem('southpaw.offered',n)}catch{}}
+}
+function offer(){
+ if(!install||!ready||ws.pairing.fresh||offered||offers.count>=VISITS)return
+ offers.count++
+ offered=true
+}
+$('#install').onclick=()=>{offers.count=VISITS;offered=false;show();void install.prompt()}
+function check(){
+ if(permission){
+  allowed=permission.state==='granted'
+  if(permission.state==='denied')problem='denied'
+  else if(allowed||problem==='denied')problem=null
+ }
+ begin();show()
+}
 connect()
+navigator.permissions?.query({name:'camera'}).then(p=>{
+ permission=p
+ p.onchange=check
+ check()
+}).catch(()=>{})
+

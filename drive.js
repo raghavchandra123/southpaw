@@ -1,3 +1,4 @@
+import {sizeOf,least} from './body-scale.js?v=60'
 // Visible body support. No conversion from a camera trace to physical force.
 // Compare the moving shoulder to the trunk. Keep the arm-only estimate
 // when the view is cropped or the history cannot establish a baseline.
@@ -7,7 +8,7 @@ export function bodyFrame(f){
  if(![11,12,23,24].every(i=>p?.[i]?.[3]>.72&&p[i][1]<1.035&&p[i].slice(0,2).every(Number.isFinite)))return
  const x=(p[23][0]+p[24][0])*.5,y=(p[23][1]+p[24][1])*.5/k
  const h=y-(p[11][1]+p[12][1])*.5/k
- if(!(h>.06&&h<.65))return
+ if(!(h>.06*sizeOf(f)&&h<.65))return
  const w=f.world,l=w?.[11],r=w?.[12]
  const depth=l&&r?(r[2]-l[2])/Math.hypot(r[0]-l[0],r[2]-l[2]):NaN
  const yaw=Number.isFinite(depth)?depth:0
@@ -50,7 +51,7 @@ export function bodyDrive(trail,i,shot){
  const shoulder=Math.hypot(horizontal,delta(r=>r.s[i].y-r.y))
  const rotation=unit((turn-.07)/.22)
  const growth=k=>avg(b,r=>r[k])/avg(a,r=>r[k])-1
- const step=path.every(r=>r.body.head>.06&&r.body.hips>.03&&r.body.span>.04)?
+ const step=path.every(r=>r.body.head>least(.06,r)&&r.body.hips>least(.03,r)&&r.body.span>least(.04,r))?
   unit((Math.min(growth('head'),growth('hips'),growth('span'))-.010)/.031):0
  const through=Math.min(shoulder*1.45,motion*1.65,shift*1.28)
  const coupled=Math.min(shoulder,Math.max(0,rise,tilt))

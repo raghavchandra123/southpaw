@@ -67,17 +67,44 @@ body[data-story=true]:is([data-mode=lobby],[data-mode=recap]) #vignette{backgrou
 #careerBook select{font-size:16px}
 #recapTitle{font-size:clamp(36px,min(6.8vw,8.8vh),112px)}
 #recapOutcome{font-weight:700;font-size:clamp(17px,2.5vh,33px);color:var(--gold);line-height:1.3}
-#roundPips{display:flex;gap:.28em;margin:1.6vh 0}
-#roundPips span{flex:1;background:#191f2c;text-align:center;font:700 clamp(10px,1.6vh,20px) var(--mono);padding:.58em 0;border-bottom:3px solid #ff7549}
-#roundPips .made{border-color:var(--ice);color:var(--ice)}
+.roundChips{display:flex;gap:.28em;margin:1.6vh 0}
+.roundChips>span{flex:1;min-width:0;background:#191f2c;text-align:center;font:700 clamp(10px,1.6vh,20px) var(--mono);padding:.58em .2em;border-bottom:3px solid #ff7549}
+.roundChips>.made{border-color:var(--ice);color:var(--ice)}
+.roundChips b,.starTotal b{display:block}
+.star{overflow:visible}
+.star .dark{fill:#22303f;stroke:#75889a;stroke-width:.17}
+.star .amber{fill:#ffae3d}
+.star .white{fill:#fffbe6}
+.star .partial{fill:#704a28}
+.star .pale{fill:#ffcd85}
+.star .white{stroke:#ffd768;stroke-width:.14}
+.stars{display:flex;justify-content:center;align-items:center;gap:.18em}
+.stars .star{width:1em;height:auto}
+.roundChips:empty{display:none}
+.roundChips:has(.stars){display:grid;grid-template-columns:repeat(4,1fr)}
+.roundChips:has(.stars):has(>:nth-child(9)){grid-template-columns:repeat(5,1fr)}
+.roundChips>span:has(.stars){display:flex;align-items:center;gap:.4em;padding-inline:.45em}
+.roundChips .stars{flex:1;gap:.05em}
+.roundChips .star{flex:0 1 1.7em;min-width:0}
+.tick{width:1.15em;height:1.15em;margin-left:.3em;fill:none;stroke:var(--ice);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.starTotal{display:flex;align-items:center;gap:1.1em;margin:1.4vh 0 -.4vh}
+.starTotal>span{display:flex;align-items:center;gap:.24em;font:italic 850 clamp(34px,6.6vh,88px)/1 var(--font);color:var(--gold)}
+.starTotal .star{width:1em;height:auto}
+.starTotal .ever:not(:only-child){font-size:clamp(17px,2.9vh,38px);color:var(--muted)}
+#cornerStars .stars,#roundStars .stars{font-size:clamp(26px,5.6vh,66px)}
+#cornerStars:not(:empty)+#lastRound{margin-top:.5em}
+#roundStars .stars{justify-content:flex-start;margin:1vh 0}
+#lobbyStars{margin:1.2vh 0}
+#lobbyStars .starTotal>span{font-size:clamp(20px,3.4vh,44px)}
+#lobbyStars .starTotal .ever:not(:only-child){font-size:clamp(14px,2vh,26px)}
+#lobbyStars .roundChips{margin:.8vh 0 0}
+#lobbyStars .roundChips>span{flex:0 1 6.6em;padding-block:.36em}
 #earnedPairs{margin-bottom:1em}
 #earnedPairs button:disabled:not([aria-pressed=true]){opacity:1;color:#b2c4cd;background:#0d1522}
 #earnedPairs button:disabled:not([aria-pressed=true]) .swatch{filter:saturate(.38)}
 #earnedPairs small{display:block;font-size:.8em;margin-top:.3em;line-height:1.3}
 #earnedPairs span{white-space:nowrap}
 #marksList strong,#recapKit{color:var(--gold)}
-#storageWarning{display:block;color:var(--gold);margin-bottom:1em;line-height:1.35}
-#storageWarning[hidden]{display:none}
 #recapSaved{color:var(--ice);font:600 clamp(11px,1.64vh,20px)/1.35 var(--mono)}
 .dataGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 1em;margin:2vh 0}
 .dataGrid div{border-top:1px solid #ffffff3b}
@@ -148,11 +175,8 @@ body[data-story=true]:is([data-mode=lobby],[data-mode=recap]) #vignette{backgrou
 #roundValue{color:var(--gold)}
 #roundIndex{color:var(--ice)}
 body[data-story=true] #framing{bottom:10vh}
-body[data-exercise=station] #tire{background:#536173}
-body[data-exercise=station] #him{background:var(--gold)}
+body[data-exercise=station] #clock~div{visibility:hidden}
 body[data-exercise=station] #health{background:#425160}
-body[data-exercise=station] #energy{height:100%}
-body[data-exercise=station] #you+.fuel{height:.94vh}
 body[data-mode=scene] header{background:#040a14c7}
 @media(max-height:720px){
  #lobby #careerTitle{font-size:clamp(35px,min(6.6vw,8.5vh),90px)}
@@ -222,6 +246,8 @@ body[data-mode=scene] header{background:#040a14c7}
 }
 @media(prefers-reduced-motion:no-preference){
  #script{animation:cutin .21s both}
+ .drop .star{animation:stardrop .25s var(--wait) cubic-bezier(.5,0,.9,.6) both}
+ @keyframes stardrop{from{opacity:0;transform:translateY(-1.1em) scale(1.9)}to{opacity:1;transform:none}}
  .decisions{animation:cutin .2s both}
  @keyframes cutin{from{opacity:0}to{opacity:1}}
 }
@@ -269,9 +295,7 @@ body:not([data-story=true]) :is(#saveWarning,#pauseWarning),body:is([data-mode=l
 #opening i{margin:.26em .08em 0;overflow:hidden;transform:skew(-16deg);background:#33485a}
 #opening b{height:.37em;transform-origin:left;background:currentColor}
 body:not([data-mode=play]) #opening{display:none}
-#roundBar:has(#padStatus:not([hidden])){display:grid;grid-template-columns:auto auto auto;column-gap:1.2em;row-gap:.32em;width:max-content;max-width:96vw;text-align:center}
-#padStatus{grid-column:1/-1;color:var(--ice);font-size:.91em;white-space:normal;text-wrap:balance}
-@media(max-width:480px){#roundBar:has(#padStatus:not([hidden])){font-size:clamp(9px,2.36vw,12px);column-gap:.75em}}
+#roundValue:empty{display:none}
 
 /* Round comparisons use the same units in both columns. */
 #form summary{font-size:1.08em}

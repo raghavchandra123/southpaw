@@ -7,7 +7,7 @@ const robust=xs=>{
  const m=median(xs)
  return xs.reduce((s,v)=>s+cap(v,m-.05,m+.05),0)/xs.length
 }
-import {guardAxis} from './guard-axis.js'
+import {guardAxis} from './guard-axis.js?v=60'
 export function wristRay(trail,shot){
  const aim=ray(trail,shot)
  const result=guardAxis(trail,{...shot,aim})

@@ -1,16 +1,18 @@
-import {lowLine,reachingFloor,downCross} from './low-line.js'
-import {relaunched} from './relaunch.js'
-import {withShield} from './shield.js'
-import {uncovered,overhead} from './uncovered.js'
-import {transverse,raisedHook} from './arc.js'
-import {turnStroke} from './turn.js'
-import {headGuard} from './guard.js'
-import {Ducks} from './duck.js'
-import {uncertain,bodyTurn,folded,stretched,rollCover,drifting} from './quiet.js'
-import {lowStraight,lowFollow} from './straight.js'
-import {Hands as Base} from './combo-hands.js'
-import {Policy} from './combo-policy.js'
-import {withCycles} from './cycle.js'
+import {lowLine,reachingFloor,downCross} from './low-line.js?v=60'
+import {relaunched} from './relaunch.js?v=60'
+import {withShield} from './shield.js?v=60'
+import {uncovered,overhead} from './uncovered.js?v=60'
+import {transverse,raisedHook} from './arc.js?v=60'
+import {turnStroke} from './turn.js?v=60'
+import {headGuard} from './guard.js?v=60'
+import {Ducks} from './duck.js?v=60'
+import {Stance} from './lean.js?v=60'
+import {uncertain,bodyTurn,folded,stretched,rollCover,drifting,raising} from './quiet.js?v=60'
+import {lowStraight,lowFollow} from './straight.js?v=60'
+import {Hands as Base} from './combo-hands.js?v=60'
+import {Policy} from './combo-policy.js?v=60'
+import {withCycles} from './cycle.js?v=60'
+import {least} from './body-scale.js?v=60'
 // The model can underrate a straight projected above the head, especially
 // in a flurry when the other fist is just beginning to retract.
 export class Elevated extends Policy {
@@ -71,7 +73,8 @@ export class Elevated extends Policy {
  }
 }
 export const version='ring-4'
-import {withFacing} from './facing.js'
+import {withFacing} from './facing.js?v=60'
+import {withLegs} from './legs.js?v=60'
 // Extend the earlier cover test. An elbow moving toward the camera can
 // shorten the projected shoulder-elbow distance while the wrist stays
 // over the chin. The other arm should remain quiet for a compact jab.
@@ -84,7 +87,7 @@ export function foreshortened(history,i,a,b){
  return history.some(row=>{
    const dt=z.t-row.t
    if(dt<60||dt>230)return false
-   const old=row.arms[i],rest=row.arms[1-i],w=Math.max(.06,z.w,row.w)
+   const old=row.arms[i],rest=row.arms[1-i],w=Math.max(least(.06,z),z.w,row.w)
    if(![old.vis,old.ev,old.project,rest.u,rest.v,w].every(Number.isFinite)||old.vis<.75||old.ev<.75||old.project-h.project<.18*w)return false
    if(Math.hypot(other.u-rest.u,other.v-rest.v)>.26*w)return false
    const out=h.zf-old.zf>.04||h.ez3-old.ez3>.04
@@ -109,7 +112,7 @@ function lift(history,i,a,b,gap){
  for(const row of history){
   const dt=z.t-row.t
   if(dt<67||dt>255)continue
-  const c=row.arms[i],w=Math.max(z.w,row.w,.055)
+  const c=row.arms[i],w=Math.max(z.w,row.w,least(.055,z))
   if(c.vis<.68||c.ev<.68)continue
   if(up&&c.y>.72*w&&c.ny>1.04*w&&c.y-p.y>.62*w&&c.v-p.v<.33*w&&p.deep-c.deep>.24&&p.zf-c.zf>.16&&p.hand>c.hand+.02*w&&p.reach<.84)return 'upper'
   if(dt<=228&&compact&&gap<740&&c.v-p.v>.19*w&&(c.project-p.project>.19*w||c.forearm-p.forearm>.19*w)&&
@@ -128,7 +131,8 @@ class Compact extends Elevated{
   if(k>=0){
    const veto=overhead(this.history,k,arms[k],arms[1-k])?'overhead':uncertain(this.history,k,arms[k])?'uncertain':bodyTurn(this.history)?'turn':
     folded(this.history,k,arms[k])?'folded':stretched(this.history)?'stretch':
-    rollCover(this.history,k,arms[k])?'roll cover':drifting(this.history,k,arms[k])?'slow lowering':null
+    rollCover(this.history,k,arms[k])?'roll cover':drifting(this.history,k,arms[k])?'slow lowering':
+    raising(this.history,k,arms[k],arms[1-k])?'raising guard':null
    if(veto){
     if(veto==='overhead'||veto==='folded')this.sides[k].lifted=t
     if(signal.audit)signal.audit[k].veto=veto
@@ -194,9 +198,16 @@ class Compact extends Elevated{
   return -1
  }
 }
-const Gated=withCycles(withFacing(withShield(Compact)))
+const Gated=withCycles(withLegs(withFacing(withShield(Compact))))
 export class Hands extends Base{
+ // The latest result of KickDetector.update, or null to box without kicks.
+ legs=null
+ classify(frame,x){const signal=super.classify(frame,x);if(this.legs)signal.legs=this.legs;return signal}
  turnScale(frame){return turnStroke(frame,this.fx.history)}
+ reset(){
+  super.reset()
+  this.stance=new Stance();this.struckAt=-Infinity
+ }
  clear(){
   super.clear()
   this.policy=new Gated()
@@ -206,13 +217,11 @@ export class Hands extends Base{
   this.lastFrame=null
  }
  update(frame){
+  // The detector resets itself after a gap or a change of distance. It is
+  // still the same player, so the stance outlives that.
+  const stance=this.stance
   const r=super.update(frame),p=frame.p
-  // Stepping sideways is not a slip. Use hip position to separate stance
-  // translation from a genuine lean when the camera can see the waist.
-  if(r.ready&&this.base&&[0,11,12,23,24].every(i=>p?.[i]?.[3]>.6&&Number.isFinite(p[i][0]))){
-   const hip=(p[23][0]+p[24][0])*.5,mid=(p[11][0]+p[12][0])*.5
-   r.lean=Math.max(-1,Math.min(1,(hip-(mid+p[0][0])*.5)/(.4*this.base.w)))
-  }
+  this.stance=stance
   // Both forearms upright and the wrists held near the face are a
   // stationary shell. Sustained coverage can outlast motion cooldown.
   const t=frame.t,w=this.base?.w
@@ -227,6 +236,14 @@ export class Hands extends Base{
   else this.coverSince=null
   if(this.coverSince!=null&&t-this.coverSince>=65)r.guard=[true,true]
   r.duck=this.drops.update(frame,r,this.base?.w)
+  if(r.events.some(e=>e.type==='strike'))this.struckAt=t
+  // Stepping sideways is not a slip. Use hip position to separate stance
+  // translation from a genuine lean when the camera can see the waist.
+  if(r.ready&&this.base&&[0,11,12,23,24].every(i=>p?.[i]?.[3]>.6&&Number.isFinite(p[i][0]))){
+   const hip=(p[23][0]+p[24][0])*.5,mid=(p[11][0]+p[12][0])*.5
+   const busy=r.duck||t-this.struckAt<=500||this.sides.some(s=>s.pending)
+   r.lean=this.stance.read((hip-(mid+p[0][0])*.5)/(.4*w),t,busy)
+  }
   if(r.ready&&r.valid)r.guard=r.guard.map((v,i)=>headGuard(frame,i,this.base?.w,v,this.waiting[i]?.t))
   return r
  }

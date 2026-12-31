@@ -14,7 +14,7 @@ test('a redraw gap preserves the scored picture, with strict limits on exposure 
  h.paint(a,1400,[])
  h.paint(b,1550,[])
  h.paint(c,1620,[])
- for(const [exposure,now,map] of [[1500,1685,a],[1521,1650,c],[1612,1660,b],[1500,1726,c],[1686,1680,c]]){
+ for(const [exposure,now,map] of [[1500,1685,a],[1521,1650,c],[1612,1660,b],[1500,2101,c],[1686,1680,c]]){
   h.sample(now,exposure,now,c)
   assert.equal(h.resolve(now,c).map,map)
  }
@@ -48,7 +48,7 @@ test('a replay marks the shot on the exact moving target the player faced',()=>{
 
 test('new one-two pad geometry round-trips without changing older shots',()=>{
  const seen=new Set()
- for(const v of [2,3,4])for(const width of [353,735,1600]){
+ for(const v of [2,3,4,6])for(const width of [353,735,1600]){
   for(const time of [0,5533,5800,10059,22099,81191]){
    const m=trainingMap(width,1158,{v,kind:'pair',time,pattern:6})
    const replay=restore(snapshot(m))
@@ -62,23 +62,25 @@ test('new one-two pad geometry round-trips without changing older shots',()=>{
  }
  assert.equal(seen.size,2)
  const current=trainingMap(1200,216,{kind:'pair',time:9600})
- assert.equal(snapshot(current).v,4)
+ assert.equal(snapshot(current).v,6)
  assert.throws(()=>restore({...snapshot(current),kind:'bag'}))
 })
 
 test('sparring doubles use the camera interval and a pause clears an unfinished double',()=>{
  for(const fps of [15,18.78,24,30,60])for(const extra of [-1,0,1]){
   const f=1000/fps,g=new SparWork('double'),start=817.1
-  g.apply('punch',{at:Math.round(start+f),measuredAt:start})
-  g.apply('punch',{at:Math.round(start+1000+(extra>0?0:2*f)),measuredAt:start+1000+extra*f})
+  const seen={zone:'head',aim:{x:0,y:.1},decision:{counted:true}}
+  g.apply('punch',{...seen,at:Math.round(start+f),measuredAt:start})
+  g.apply('punch',{...seen,at:Math.round(start+2000+(extra>0?0:2*f)),measuredAt:start+2000+extra*f})
   assert.equal(g.value,Number(extra<=0))
  }
  const g=new WorkoutRound({seconds:90,kind:'spar',focus:'double',rival:'rook',seed:246})
- g.spar.apply('punch',{at:980})
+ const at=ms=>({at:ms,zone:'head',aim:{x:0,y:.1},decision:{counted:true}})
+ g.spar.apply('punch',at(980))
  g.resume()
- g.spar.apply('punch',{at:1200})
+ g.spar.apply('punch',at(1200))
  assert.equal(g.achieved,0)
- g.spar.apply('punch',{at:2050})
+ g.spar.apply('punch',at(2050))
  assert.equal(g.achieved,1)
 })
 
@@ -97,4 +99,15 @@ test('adaptive levels distinguish close decisions and one-sided scorecards',()=>
  assert.equal(classify(history('club',-7,20),...three(3)),'amateur')
  assert.equal(classify(history('club',-7,20),...three(3),history('amateur',3,8)),'club')
  assert.equal(classify(history('pro',-1,20),{lane:'pro',mixed:true,result:'loss'}),'pro')
+})
+test('a punch over a slow camera link is judged against the picture it was thrown at',()=>{
+ for(const lag of [180,240,320,450,590]){
+  const ring=new RingHistory(),maps=[]
+  for(let i=0;i<=120;i++){const map={width:1200,t:i};maps.push(map);ring.paint(map,1000+i*8.34)}
+  const at=1000+120*8.34,capture=at-lag
+  const sample=ring.sample(50,capture,at,maps.at(-1))
+  assert.equal(sample.basis,'capture',lag+' ms late')
+  assert.equal(sample.map,maps[Math.floor((capture-1000)/8.34)])
+  assert.equal(ring.resolve(50,maps.at(-1)).map,sample.map)
+ }
 })

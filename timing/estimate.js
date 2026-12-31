@@ -1,5 +1,5 @@
-import {instant,review} from './params.js'
-import {profile} from './profiles.js'
+import {instant,review} from './params.js?v=60'
+import {profile} from './profiles.js?v=60'
 // Feed Shots.trail. Stage 'review' becomes available 240ms after trigger.
 // Neither stage measures physical speed or force.
 export function durationMs(trail,i,onset,stage='instant'){

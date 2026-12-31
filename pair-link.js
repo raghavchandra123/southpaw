@@ -1,17 +1,9 @@
-// Exchange only via a URL fragment and a reply QR. Never put these short-lived
-// ICE credentials in a query string, telemetry, persistent storage or logs.
-const LABEL='southpaw', LIFETIME=300, MAX_CODE=880
-const invalid='Invalid pairing code. Scan the Southpaw code again.'
-const expired='Pairing expired. Generate a fresh code on the Mac.'
-const lost='Link lost. Reconnect on the same Wi-Fi.'
-const noRoute='No local WebRTC route. Check Wi-Fi and local network permissions, then retry.'
-const seconds=()=>Math.floor(Date.now()/1000)
+// The direct line between the phone and the Mac. Only the details checked here
+// are ever passed on: one data section, and addresses on the local network.
+const LABEL='southpaw', UNANSWERED=12000, UNREACHED=8000, GAP=6000
 const number=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max
 const str=(s,pattern)=>typeof s==='string'&&pattern.test(s)
-const base64=s=>btoa(s).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-const encode=fields=>base64(JSON.stringify(fields))
-const randomId=()=>base64(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
-function check(ok,message=invalid){if(!ok)throw Error(message)}
+function check(ok,message='Invalid link details'){if(!ok)throw Error(message)}
 
 // Exclude public addresses, default routes, loopback, arbitrary DNS names,
 // server-reflexive/relay addresses, and inactive TCP port 9 candidates.
@@ -39,14 +31,20 @@ function routes(candidates){
  }
  return [...found.values()].sort((a,b)=>b[0]-a[0]).slice(0,8)
 }
+// The video line trades its own details over this one. Whatever is not on the
+// local network is taken out before the browser sees it.
+export function keepNear(rtc){
+ const near=line=>!/[\r\n]/.test(line)&&routes([String(line)]).length>0
+ if(rtc?.type==='ice')return near(rtc.candidate?.candidate)?rtc:null
+ if(typeof rtc?.description?.sdp!=='string')return rtc
+ const sdp=rtc.description.sdp.split(/(?<=\n)/).filter(line=>!/candidate:/i.test(line)||near(line.trim())).join('')
+ return {...rtc,description:{...rtc.description,sdp}}
+}
 
-// A small fixed schema keeps the QR readable without a compression library.
 // Rebuild only a single data section. No arbitrary remote SDP is accepted.
 function description(fields,type){
- check(Array.isArray(fields)&&fields.length===13)
- const [kind,id,issued,sid,version,mid,ufrag,pwd,hash,role,port,size,paths]=fields
- check(kind===(type==='offer'?'SO1':'SA1')&&str(id,/^[\w-]{22}$/)&&number(issued,1,1e11))
- check(issued<=seconds()+90&&issued+LIFETIME>seconds(),expired)
+ check(Array.isArray(fields)&&fields.length===11&&fields[0]===type)
+ const [,sid,version,mid,ufrag,pwd,hash,role,port,size,paths]=fields
  check(str(sid,/^\d{1,20}$/)&&str(version,/^\d{1,20}$/)&&str(mid,/^[\w-]{1,24}$/))
  check(str(ufrag,/^[a-zA-Z0-9+/]{4,128}$/)&&str(pwd,/^[a-zA-Z0-9+/]{22,128}$/))
  check(str(hash,/^[a-f0-9]{64}$/i)&&(type==='offer'?role==='actpass':role==='active'||role==='passive'))
@@ -62,32 +60,19 @@ function description(fields,type){
  ].join('\r\n')
  return {type,sdp}
 }
-function read(code,type){
- check(typeof code==='string'&&code.length<=MAX_CODE&&/^[\w-]+$/.test(code))
- let fields
- try{fields=JSON.parse(atob(code.replaceAll('-','+').replaceAll('_','/')))}catch{throw Error(invalid)}
- const remote=description(fields,type)
- check(encode(fields)===code)
- return {remote,id:fields[1],issued:fields[2],mid:fields[5]}
-}
-function pack(sdp,extra,offer){
+function pack(sdp,extra,type){
  const lines=sdp.split(/\r?\n/), origin=lines.find(x=>x.startsWith('o='))?.split(' ')
  const attr=key=>lines.find(x=>x.startsWith('a='+key+':'))?.slice(key.length+3)
- const paths=routes([...lines,...extra])
- check(paths.length,noRoute)
- const fields=[offer?'SA1':'SO1',offer?.id??randomId(),offer?.issued??seconds(),
-  origin?.[1],origin?.[2],attr('mid'),attr('ice-ufrag'),attr('ice-pwd'),
+ const fields=[type,origin?.[1],origin?.[2],attr('mid'),attr('ice-ufrag'),attr('ice-pwd'),
   attr('fingerprint')?.replace(/^sha-256 /i,'').replaceAll(':',''),attr('setup'),
-  Number(attr('sctp-port')),Number(attr('max-message-size')??65536),paths]
- while(paths.length>1&&encode(fields).length>MAX_CODE)paths.pop()
- const code=encode(fields)
- const own=read(code,offer?'answer':'offer')
- return {code,...own}
+  Number(attr('sctp-port')),Number(attr('max-message-size')??65536),routes([...lines,...extra])]
+ description(fields,type)
+ return fields
 }
 
-// No trickled follow-up messages are available until the channel opens.
+// Everything goes out in one note, so wait for all local routes first.
 // Some engines report host candidates only through the event callback.
-async function gather(pc,offer){
+async function gather(pc,type){
  const extra=[]
  let finish,timer
  const complete=new Promise(resolve=>{finish=resolve})
@@ -97,30 +82,29 @@ async function gather(pc,offer){
  }
  pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')finish()}
  try{
-  await pc.setLocalDescription(await (offer?pc.createAnswer():pc.createOffer()))
+  await pc.setLocalDescription(await (type==='answer'?pc.createAnswer():pc.createOffer()))
   if(pc.iceGatheringState!=='complete'){
-   timer=setTimeout(finish,4500)
+   timer=setTimeout(finish,2500)
    await complete
   }
-  return pack(pc.localDescription.sdp,extra,offer)
+  return pack(pc.localDescription.sdp,extra,type)
  }finally{
   clearTimeout(timer)
   pc.onicecandidate=pc.onicegatheringstatechange=null
  }
 }
 
-async function link(offer,{onOpen,onClose}={}){
- check(typeof globalThis.RTCPeerConnection==='function','This browser does not support WebRTC.')
+async function link(remote,{onOpen,onClose}={}){
  const pc=new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'})
  let channel,opened=false,closed=false,published=false,used=false,deadline,grace
- function close(reason=''){
+ function close(){
   if(closed)return
   closed=true
   clearTimeout(deadline);clearTimeout(grace)
   pc.onconnectionstatechange=pc.oniceconnectionstatechange=pc.ondatachannel=null
   try{channel?.close()}catch{}
   try{pc.close()}catch{}
-  if(published)onClose?.(reason)
+  if(published)onClose?.()
  }
  function watch(dc){
   if(closed||channel||dc.label!==LABEL){dc.close();return}
@@ -133,47 +117,40 @@ async function link(offer,{onOpen,onClose}={}){
    onOpen?.(dc)
   }
   dc.addEventListener('open',open)
-  dc.addEventListener('error',()=>close(lost))
-  dc.addEventListener('close',()=>close(lost))
+  dc.addEventListener('error',close)
+  dc.addEventListener('close',close)
   open() // Receivers can see an already open channel in the datachannel event.
  }
  pc.onconnectionstatechange=pc.oniceconnectionstatechange=()=>{
   const states=[pc.connectionState,pc.iceConnectionState]
-  if(states.includes('closed')||states.includes('failed'))return close(lost)
-  if(states.includes('disconnected'))grace??=setTimeout(()=>close(lost),8000)
+  if(states.includes('closed')||states.includes('failed'))return close()
+  if(states.includes('disconnected'))grace??=setTimeout(close,GAP)
   else{clearTimeout(grace);grace=null}
  }
- let own
+ let fields
  try{
-  if(offer){
+  if(remote){
    pc.ondatachannel=e=>watch(e.channel)
-   await pc.setRemoteDescription(offer.remote)
+   await pc.setRemoteDescription(remote)
   }else watch(pc.createDataChannel(LABEL,{ordered:true}))
-  own=await gather(pc,offer)
-  check(!closed,lost)
- }catch(error){
-  close()
-  if(error?.constructor===Error&&[invalid,expired,lost,noRoute].includes(error.message))throw error
-  throw Error('Unable to create a local link. Check Wi-Fi and browser permissions.')
- }
+  fields=await gather(pc,remote?'answer':'offer')
+  check(!closed,'Link closed')
+ }catch(e){close();throw e}
  published=true
- deadline=setTimeout(()=>close(expired),(own.issued+LIFETIME-seconds())*1000)
+ deadline=setTimeout(close,remote?UNREACHED:UNANSWERED)
  async function answer(reply){
-  check(!closed&&!used,'This pairing code is no longer active.')
-  const other=read(reply,'answer')
-  check(other.id===own.id&&other.issued===own.issued&&other.mid===own.mid,
-   'That reply belongs to another code. Scan the latest one.')
-  // Reserve before yielding, so duplicate camera frames cannot race.
+  check(!closed&&!used,'This offer is no longer open')
+  const other=description(reply,'answer')
+  check(reply[3]===fields[3])
+  // Reserve before yielding, so copies of one answer cannot race.
   used=true
   clearTimeout(deadline)
-  deadline=setTimeout(()=>close('Could not connect. Check that both devices are on the same Wi-Fi.'),20000)
-  try{await pc.setRemoteDescription(other.remote)}
-  catch{close(lost);throw Error(lost)}
-  check(!closed,lost)
-  return true
+  deadline=setTimeout(close,UNREACHED)
+  try{await pc.setRemoteDescription(other)}catch(e){close();throw e}
+  check(!closed,'Link closed')
  }
- return offer?{code:own.code,close}:{code:own.code,answer,close}
+ return remote?{fields,close}:{fields,answer,close}
 }
 
 export async function offerLink(options){return link(null,options)}
-export async function acceptLink(code,options){return link(read(code,'offer'),options)}
+export async function acceptLink(fields,options){return link(description(fields,'offer'),options)}

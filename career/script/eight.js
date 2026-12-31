@@ -1,5 +1,5 @@
-import {page as p,ask as q,pick as o} from './page.js?v=50'
-import {outcomeO,sourceCount,dossier,witness} from './threads.js'
+import {page as p,ask as q,pick as o} from './page.js?v=60'
+import {outcomeO,sourceCount,dossier,witness} from './threads.js?v=60'
 
 export const eight=[
 ({flags:g,t,w,won,draw,enemy,score,up,last,night})=>[

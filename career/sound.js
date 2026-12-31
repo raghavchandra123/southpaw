@@ -70,11 +70,16 @@ export class Score{
    node.stop(t+.54)
   }catch{try{node.stop()}catch{}}
  }
+ duck(on){
+  if(!!this.ducked===on)return
+  this.ducked=on
+  this.level(on?.07:.55)
+ }
  level(seconds=.045){
   const p=this.playing
   if(!p)return
   const g=this.volume===2?.61:this.volume===1?.29:0
-  p.gain.gain.setTargetAtTime(this.fx.mode==='mute'?0:this.speaking?g*.32:g,this.fx.ctx.currentTime,seconds)
+  p.gain.gain.setTargetAtTime(this.fx.mode==='mute'?0:this.speaking?g*.32:this.ducked?g*.2:g,this.fx.ctx.currentTime,seconds)
  }
  say(line){
   this.silence()

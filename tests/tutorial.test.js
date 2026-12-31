@@ -127,3 +127,37 @@ test('a live guard cue requires a visible low free hand, ignores single frames a
   assert.equal(a.find(x=>x.type==='punch').damage,2.3)
  }
 })
+const seen={...ready,legs:{ready:true,room:true}},blind={...ready,legs:{ready:false,room:false}},kick=(hand='left')=>({type:'strike',limb:'foot',hand,contact:{zone:'body'}})
+const last=()=>{const g=new LiveLesson({kicks:true});for(let i=0;i<4;i++){g.success={until:0};g.passed.push('step');g.begin(i+1)};g.pass('Counter landed','',0);play(g,40,seen);return g}
+test('with kicks on the lesson ends with a kick step, a picture for each leg and one word',()=>{
+ const g=last();assert.equal(g.view().name,'Kick');assert.equal(g.view().stage,6);assert.equal(g.view().total,6)
+ assert.deepEqual([g.view().title,g.view().hint,g.view().target],['Kick','',undefined])
+ const legs=[]
+ for(let i=0;i<2;i++){
+  for(let k=0;k<60&&!g.kicks.calls.now;k++)play(g,40,seen)
+  legs.push(g.kicks.calls.view(g).leg);assert.deepEqual(g.opponentGuard,[true,true]);assert.ok(g.kicks.calls.view(g).left>.9)
+  const [e]=play(g,40,seen,kick(legs[i])).filter(e=>e.type==='punch');assert.equal(e.under,true)
+ }
+ assert.notEqual(legs[0],legs[1]);assert.equal(g.view().tone,'good')
+ play(g,3000,seen);assert.equal(g.reason,'complete');assert.deepEqual([g.summary().lesson.passed.at(-1),g.summary().lesson.total],['Kick',6])
+})
+test('nobody gets stuck on the kick step or fails because of it',()=>{
+ for(const [pose,limit] of [[seen,21000],[blind,8000],[ready,8000]]){
+  const g=last(),from=g.time;play(g,limit,pose);assert.equal(g.reason,'complete');assert.ok(g.time-from<=limit)
+  assert.deepEqual(g.summary().lesson.skipped,[]);assert.equal(g.summary().lesson.total,5,'and it is not counted as missing')
+ }
+ const skipped=last();skipped.skip();assert.equal(skipped.reason,'complete');assert.deepEqual(skipped.summary().lesson.skipped,[])
+ const one=last();play(one,1500,seen);play(one,40,seen,kick());play(one,20000,seen);assert.equal(one.reason,'complete');assert.equal(one.summary().lesson.passed.at(-1),'Kick','one seen kick is enough')
+ const late=last();late.time=late.end-300;play(late,1000,seen);assert.equal(late.reason,'complete')
+})
+test('a kick in another step says nothing, and it may be the counter',()=>{
+ const g=new LiveLesson({kicks:true});assert.equal(play(g,4000,seen).filter(e=>e.type==='kickCall').length,0)
+ g.success=null;g.begin(1);g.drain()
+ for(let i=0;i<4;i++)assert.equal(play(g,700,seen,kick()).filter(e=>e.type.startsWith('lesson')).length,0)
+ assert.equal(g.view().title,'One straight to the head')
+ g.begin(4);for(let k=0;k<240&&!g.bonus;k++)play(g,40,seen)
+ assert.ok(play(g,40,seen,kick('right')).some(e=>e.type==='lessonPass'))
+})
+test('with kicks off the lesson has its five steps and never asks',()=>{
+ const g=new LiveLesson();assert.equal(g.kicks,null);assert.equal(g.view().total,5);assert.equal(g.summary().lesson.total,5)
+})

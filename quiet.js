@@ -1,3 +1,4 @@
+import {least} from './body-scale.js?v=60'
 // Preserve an ordinary punch in a dim scene, even when both landmarks
 // remain weak. Only veto a consistently unreliable track with supporting
 // evidence of arm loss, a high outside sweep or extreme foreshortening.
@@ -42,7 +43,7 @@ export function folded(history,i,a){
  for(const r of history){
   const dt=z.t-r.t
   if(dt<55||dt>220)continue
-  const c=r.arms[i],w=Math.max(z.w,r.w,.055)
+  const c=r.arms[i],w=Math.max(z.w,r.w,least(.055,z))
   if(c.vis<.62||c.ev<.62)continue
   if(p.u-c.u>.20*w)stable=true
   if(p.reach-c.reach>.14||p.deep-c.deep>.16)folded=false
@@ -61,7 +62,7 @@ export function stretched(history){
  for(const row of history){
   const dt=z.t-row.t
   if(dt>350||dt<0)continue
-  const width=Math.max(z.w,row.w,.055)
+  const width=Math.max(z.w,row.w,least(.055,z))
   if(!row.arms.every(a=>a.reach>.80))return false
   if(dt>=90&&row.arms.every(a=>a.x>.6*width))wide=true
  }
@@ -75,7 +76,7 @@ export function rollCover(history,i,a){
  const z=history?.at(-1)
  if(!z||a.shift>.70)return false
  const p=z.arms[i],b=z.arms[1-i]
- const w=Math.max(.06,z.w)
+ const w=Math.max(least(.06,z),z.w)
  const sep=Math.hypot(p.nx+b.nx,p.ny-b.ny)/w
  const face=p.wr_to_nose<.84&&a.xHead<.66&&a.yHead<.52
  // On the near side the shoulder shields the jaw. A bent, high arm
@@ -126,4 +127,15 @@ export function drifting(history,i,a){
   }
  }
  return open>.32&&fastest<.267&&end.y-path[0].arms[i].y>.48*z.w
+}
+
+// One fist rising slowly to join the other in a high guard. The forearm
+// stays long in the image and the elbow bent, while a punch points the
+// forearm at the camera or straightens the arm.
+export function raising(history,i,a,b){
+ const z=history?.at(-1)
+ if(!z||!(a.speed<6&&a.reach<.88&&a.height<-.2&&a.v>.05&&b.height<-.2))return false
+ const {forearm,reach}=z.arms[i],long=forearm/z.w
+ if(!(long>.82))return false
+ return history.every(r=>z.t-r.t<50||z.t-r.t>300||r.arms[i].forearm/r.w-long<.15&&reach-r.arms[i].reach<.26)
 }

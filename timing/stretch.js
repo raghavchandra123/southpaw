@@ -2,7 +2,7 @@
 // The wider context is trained on resampled development poses, with the
 // original high-confidence labels weighted ten times each warped sample.
 // Its wait is identical to the underlying review and cannot delay a hit.
-import {wide} from './stretch-params.js'
+import {wide} from './stretch-params.js?v=60'
 const finite=Number.isFinite
 const span=i=>Math.max(0,Math.min(i,21))
 export function sequence(trail,hand,triggerMs){

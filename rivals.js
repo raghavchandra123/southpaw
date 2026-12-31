@@ -1,8 +1,9 @@
-import {signatures} from './corner.js?v=48'
-import {HeadRhythm} from './footwork.js?v=47'
-import {RingMemory} from './reads.js?v=50'
-import {opponent} from './fighters.js'
-import {Spar} from './spar.js?v=50'
+import {signatures} from './corner.js?v=60'
+import {HeadRhythm} from './footwork.js?v=60'
+import {RingMemory} from './reads.js?v=60'
+import {opponent} from './fighters.js?v=60'
+import {Spar} from './spar.js?v=60'
+import {Effort} from './career/effort.js?v=60'
 
 // Profiles are tendencies. Each exchange is chosen on the active fight
 // clock, using previous actions. No change to a committed punch in flight.
@@ -34,7 +35,9 @@ export class Bout extends Spar{
   this.pursuit=this.plan==='chase'||this.plan==='press'
   this.protect=this.plan==='protect'||this.plan==='outside'
   this.lead=this.fighter.south?'right':'left'
-  this.card={you:0,them:0,clean:0,needed:Math.ceil(this.seconds/24)}
+  this.card={you:0,them:0,clean:0,worked:0,needed:Math.ceil(this.seconds/5)}
+  this.part=0
+  this.effort=new Effort()
   this.motionBeat=new HeadRhythm()
   this.memory=new RingMemory(this.level)
   this.intent=this.random()
@@ -69,12 +72,15 @@ export class Bout extends Spar{
  // An uncovered blow or a clean counter scores a second mark. A guard,
  // visible brace or empty flurry never wins a decision on its own.
  emit(type,data={}){
+  if(type==='punch')data.decision.counted=data.limb==='foot'||this.effort.counts(data)
   if(!this.practice&&type==='punch'){
    const clear=!data.missed&&!data.blocked&&!data.braced&&!data.weak
    const strong=data.decision.intensity>=.65&&data.decision.prepared
-   const credit=clear?1+Number(data.counter||strong):0
+   const full=clear?1+Number(data.counter||strong):0
+   const credit=data.tired||data.share<1?this.share(full*(data.share??1)*data.decision.force):full
    this.card.you+=credit
    if(clear)this.card.clean++
+   if(data.decision.counted&&!data.missed)this.card.worked++
    if(this.judged!==false){
     data.decision.judged=credit
     data.decision.card={...this.card}
@@ -88,7 +94,15 @@ export class Bout extends Spar{
     data.decision.card={...this.card}
    }
   }
+  if(type==='punch'&&data.decision.counted)this.activeAt=this.time
   super.emit(type,data)
+ }
+ // Tired punches add up to marks. None of them is worth nothing.
+ share(n){
+  this.part+=n
+  const marks=Math.floor(this.part)
+  this.part-=marks
+  return marks
  }
  finish(reason='retired'){
   if(this.done)return
@@ -96,7 +110,7 @@ export class Bout extends Spar{
   if(this.practice||reason!=='bell')return
   const {you,them}=this.card
   const tieBreak=(this.maxhp-this.hp)/this.maxhp>(this.maxLives-this.lives)/this.maxLives
-  this.won=this.card.clean>=this.card.needed&&(you>them||you===them&&tieBreak)
+  this.won=this.card.worked>=this.card.needed&&(you>them||you===them&&tieBreak)
   this.events.at(-1).won=this.won
  }
  resume(){
@@ -114,7 +128,7 @@ export class Bout extends Spar{
   this.prevTime=this.time
  }
  cover(){
-  if(this.opponentStamina<18||this.deflections>=2)return [false,false]
+  if(this.winded||this.deflections>=2)return [false,false]
   if(this.headRun>=3&&this.time-this.lastThrow<2600&&this.random()<.68)return [true,true]
   if(this.lastZone==='body'&&this.time-this.lastThrow<1600&&this.random()<.44)return [false,false]
   if(this.random()<clamp(this.cfg.cover+this.profile.guard,.03,.68))return [true,true]
@@ -131,6 +145,7 @@ export class Bout extends Spar{
   return this.expected?'sequence':super.patternReason(zone)
  }
  motion(e){
+  if(e?.limb==='foot'){super.motion(e);return}
   const n=this.thrown
   this.expected=this.memory.sees(e?.aim,e?.hand,this.time)
   super.motion(e)
@@ -139,14 +154,14 @@ export class Bout extends Spar{
   if(this.expected){
    // Chasing an empty line leaves that hand out for a fraction longer.
    const i=e.hand==='left'?0:1
-   this.exposed[i]=Math.max(this.exposed[i],this.time+(this.level==='amateur'?270:430))
+   this.exposed[i]=Math.max(this.exposed[i],this.time+430*this.cfg.exposure)
   }
   if(prediction){
    this.pressuredUntil=this.time+1300
    this.emit('read',{hand:prediction.hand,length:prediction.length,due:Math.round(this.time+prediction.gap)})
   }
   this.headRun=this.lastZone==='head'?this.headRun+1:0
-  if(this.phase!=='stalk')return
+  if(this.phase!=='stalk'||this.winded)return
   if(this.memory.tempo){
    this.bait=false
    this.until=Math.min(this.until,this.time+this.range(136,313))
@@ -178,7 +193,7 @@ export class Bout extends Spar{
   if(pressing&&this.opponentGuard.every(Boolean))this.opponentGuard=covers(this.lead)
   if(h.trap&&this.random()<.52)this.opponentGuard=covers(opposite(this.lead))
   this.slipX=0
-  this.bait=!hunt&&this.opponentStamina>25&&this.time-this.lastFeint>3900&&
+  this.bait=!hunt&&!this.winded&&this.time-this.lastFeint>3900&&
     this.random()<(p.feint+(h.draw||0))*(this.tendency==='draw'?1.25:.8)
   this.adaptAt=this.time+wait*this.range(.30,.71)
  }
@@ -217,14 +232,15 @@ export class Bout extends Spar{
   if(body){this.unanswered=0;this.lastBody=this.lastLow=this.time}
   this.attackHand=hand;this.attackKind=kind;this.lastAttack=kind;this.attackSeries++
   this.slipX=0;this.stepBase*=h.short?.19:.38
-  const slow=this.opponentStamina<25?1.16:1
+  const slow=this.winded?1.16:1
   const tempo=this.rival==='vale'?(this.intent>.52?.91:1.14):p.pace
   const floor=this.level==='amateur'?765:this.level==='club'?645:555
   const ms=clamp(rhythm?.duration??this.range(860,1250)*tempo*this.fighter.tempo*this.cfg.pace*slow*(follow?.85-(h.jump||0):1+(h.delay||0))*
    (kind==='body'?1.14:kind==='hook'?1.08:kind==='uppercut'?1.23:1),kind==='uppercut'?floor+230:floor,1630)
   const read=this.motionBeat.plan(this.time,ms,kind==='uppercut'?floor+230:floor,1630,this.intent)
-  this.change('windup',read?.duration??ms,fake&&h.showGap?[false,false]:covers(opposite(hand)))
-  this.opponentStamina=Math.max(0,this.opponentStamina-(kind==='hook'?17:13))
+  const loose=this.level==='amateur'&&follow
+  this.change('windup',read?.duration??ms,loose||fake&&h.showGap?[false,false]:covers(opposite(hand)))
+  this.exert(kind==='hook'?17:13)
   this.emit('windup',{hand,kind,lead:this.lead,duration:this.until-this.start,follow,series:this.attackSeries,afterFeint:fake,readBeat:!!rhythm,readMove:!!read})
  }
  defend(){
@@ -234,7 +250,7 @@ export class Bout extends Spar{
   const stepUp=this.pursuit||this.time>.68*this.end&&this.card.you>this.card.them+4
   const chance=this.attackSeries===1?p.chain+(h.doubles||0)+(this.cfg.double-.09)*.7+
     (this.stamina<25?.14:0)+(stepUp?.15:0):this.attackSeries===2?p.triple+(h.third||0)+(stepUp?.1:0):0
-  this.follow=this.opponentStamina>25&&this.random()<chance
+  this.follow=!this.winded&&this.random()<chance
   // Every defense leaves a window. A follow-up can still be interrupted.
   this.until=this.time+Math.round(this.follow?this.range(310,540):this.range(690,1100)*this.cfg.pace)
   this.slipX=0
@@ -257,11 +273,11 @@ export class Bout extends Spar{
    return
   }
   if(this.phase==='stalk'){
-   if(this.bait)this.feint()
+   if(this.bait&&!this.winded)this.feint()
    else this.windup()
    return
   }
-  if(this.phase==='recover'&&this.follow&&this.opponentStamina>18){this.windup();return}
+  if(this.phase==='recover'&&this.follow&&!this.winded){this.windup();return}
   this.stalk()
  }
  summary(){return {...super.summary(),card:{...this.card},rival:this.fighter.id,tactics:this.rival,opening:this.opening}}

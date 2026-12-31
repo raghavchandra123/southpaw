@@ -1,3 +1,4 @@
+import {sizeOf} from './body-scale.js?v=60'
 // Sparring detector. Each arm tracks its own recent motion, irrespective of
 // scoring, opponent state, stance, prompts or whether the other hand is up.
 const hand=['left','right']
@@ -7,13 +8,15 @@ const dist=(p,q)=>Math.hypot(...p.map((v,i)=>v-q[i]))
 const sub=(p,q)=>p.map((v,i)=>v-q[i])
 const med=a=>a.sort((a,b)=>a-b)[Math.floor(a.length*.5)]
 const good=p=>Array.isArray(p)&&p.length>=3&&p.slice(0,3).every(Number.isFinite)
-function read({p,t,aspect=1,world},calibrated,restore){
+function read(f,calibrated,restore){
+ const {p,t,aspect=1,world}=f
  if(!Number.isFinite(t)||!(aspect>0&&aspect<6)||![0,11,12].every(i=>good(p?.[i])&&(p[i][3]??1)>.33))return null
  const xy=i=>[p[i][0],p[i][1]/aspect]
  const nose=xy(0),projected=dist(xy(11),xy(12))
- const fallback=calibrated&&projected<.025&&restore?.()
+ const small=.025*sizeOf(f)
+ const fallback=calibrated&&projected<small&&restore?.()
  const w=fallback?Math.min(fallback,calibrated):projected
- if(w<.025||w>.94)return null
+ if(w<small||w>.94)return null
  const arms=[0,1].map(i=>{
   const ids=[11+i,13+i,15+i]
   if(!ids.every(j=>good(p[j])))return null
@@ -181,7 +184,7 @@ export class Hands {
   const f=read(frame,this.base?.w,()=>this.turnScale?.(frame)),t=frame.t,events=[]
   const empty=(note,valid=false,progress=0)=>({valid,ready:false,progress,note,guard:[false,false],duck:false,lean:0,events})
   if(!Number.isFinite(t))return empty('Waiting for frames')
-  if(this.last!=null&&(t<this.last||t-this.last>280)){this.clear();this.cal=[]}
+  if(this.last!=null&&(t<this.last||t-this.last>280)){this.clear();if(this.base||t<this.last||t-this.last>900)this.cal=[]}
   if(this.lastGood!=null&&(t<this.lastGood||t-this.lastGood>2800))this.reset()
   this.last=t
   if(!f)return empty('Show your head and shoulders')

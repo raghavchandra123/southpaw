@@ -1,0 +1,12 @@
+#kicks{display:inline-flex;align-items:center;justify-content:center;gap:.5em}
+#kicks svg{width:2.1em;height:2.1em;margin:-.6em 0;fill:currentColor;overflow:visible}
+#kicks .off{fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round}
+#kicks[aria-checked=true]{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+#kicks[aria-checked=true] .off{display:none}
+#kicks[aria-checked=false]{opacity:.7}
+#kicks[aria-checked=false] .who{opacity:.5}
+#recentShots b{white-space:nowrap}
+#vignette.asked{mask-image:radial-gradient(30vh 17vh at 50% 80%,transparent 62%,#000)}
+#lobby .row{container-type:inline-size;gap:8px}
+@container(max-width:520px){#lobby .row button{font-size:12px;padding:.8em .45em}}
+body:has(#kicks[aria-checked=false]) .kickKeys{display:none}

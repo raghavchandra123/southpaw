@@ -1,8 +1,10 @@
+import {sizeOf} from '../body-scale.js?v=60'
 // Experimental 2D projected pace. Outputs are uncalibrated unless the caller
 // supplies separate scale factors fitted on OTHER channels. No damage use.
 // Frame coordinates in units of image width. Unmirrored x right, y down.
 const finite=Number.isFinite
-export function fistSample({t,p,aspect}={},hand){
+export function fistSample(f={},hand){
+ const {t,p,aspect}=f
  if(!finite(t)||!p||!finite(aspect)||!(aspect>0)||!['left','right'].includes(hand))return null
  const i=Number(hand==='right')
  if(![11,12,13+i,15+i,17+i,19+i].every(j=>finite(p[j]?.[0])&&finite(p[j]?.[1])))return null
@@ -10,11 +12,12 @@ export function fistSample({t,p,aspect}={},hand){
  const L=pt(11),R=pt(12),W=pt(15+i),a=pt(17+i),b=pt(19+i)
  const F=[(a[0]+b[0])/2,(a[1]+b[1])/2]
  const width=Math.hypot(L[0]-R[0],L[1]-R[1])
- if(width<.04||width>1)return null
- return {t,W,F,width,visibility:Math.min(p[15+i][3]??1,p[13+i][3]??1)}
+ const size=sizeOf(f)
+ if(width<.04*size||width>1)return null
+ return {t,W,F,width,size,visibility:Math.min(p[15+i][3]??1,p[13+i][3]??1)}
 }
-function center({t,width:w,W,F,visibility}){
- if(w<.04||w>1||!finite(w)||!finite(visibility)||![W?.[0],W?.[1],F?.[0],F?.[1]].every(finite))return null
+function center({t,width:w,size=1,W,F,visibility}){
+ if(w<.04*size||w>1||!finite(w)||!finite(visibility)||![W?.[0],W?.[1],F?.[0],F?.[1]].every(finite))return null
  const dx=F[0]-W[0],dy=F[1]-W[1]
  const scale=.80*Math.min(1,.5*w/Math.max(1e-5,Math.hypot(dx,dy)))
  return {x:W[0]+dx*scale,y:W[1]+dy*scale,t,w,visibility}

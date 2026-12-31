@@ -1,8 +1,9 @@
+import {least} from './body-scale.js?v=60'
 // The elbow ratio alone can change very quickly midway through a slow
 // reach. Project wrist and elbow travel onto the direction from the
 // earlier guard to this extension. Interpolate only between old samples.
 function rapidOpening(history,i){
- const z=history.at(-1),w=Math.max(.06,z.w)
+ const z=history.at(-1),w=Math.max(least(.06,z),z.w)
  const coords=r=>{
   const a=r.arms[i],k=Math.max(w,r.w)
   return [a.x/k,a.y/k,a.u/k,a.v/k,a.z/k]
@@ -42,7 +43,7 @@ export function overhead(history,i,a,b){
  for(const r of history){
   const dt=z.t-r.t
   if(dt<54||dt>220)continue
-  const p=r.arms[i],o=r.arms[1-i],w=Math.max(.06,z.w,r.w)
+  const p=r.arms[i],o=r.arms[1-i],w=Math.max(least(.06,z),z.w,r.w)
   const motion=Math.hypot(other.x-o.x,other.y-o.y)/w
   const turn=Math.abs(h.turn-p.turn)/w
   const dx=(h.x-p.x)/w,du=(h.u-p.u)/w,rise=(p.v-h.v)/w
@@ -77,7 +78,7 @@ export function uncovered(history,i,a,b){
   const r=history[j],dt=z.t-r.t
   if(dt>244)break
   if(dt<70)continue
-  const p=r.arms[i],o=r.arms[1-i],w=Math.max(.06,z.w,r.w)
+  const p=r.arms[i],o=r.arms[1-i],w=Math.max(least(.06,z),z.w,r.w)
   if(!(o.vis>.64&&o.ev>.64&&o.y>(low?.72:.15)*w&&Math.hypot(o.x-other.x,o.y-other.y)<(low?.20:.23)*w&&
    p.vis>.70&&p.ev>.68&&p.ny<.85*w&&p.v-p.y>.35*w&&p.reach<.59&&
    Math.abs(z.w-r.w)<.065*w&&Math.abs(h.sy-p.sy)<.095*w&&

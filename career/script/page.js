@@ -1,6 +1,6 @@
-import {nights,card,win,opponentId,finalCard,roundSpec} from '../calendar.js?v=50'
-import {preview,scorecard,currentRounds} from '../career.js?v=50'
-import {opponent} from '../../fighters.js'
+import {nights,card,win,opponentId,finalCard,roundSpec} from '../calendar.js?v=60'
+import {preview,scorecard,currentRounds,ending} from '../career.js?v=60'
+import {opponent} from '../../fighters.js?v=60'
 
 // Short pages are composed at the bell so a result, an old promise or a
 // different corner can change the conversation. No future page is rendered.
@@ -30,10 +30,10 @@ export const pick=(value,label,reply,effects={},cost=0)=>({value,label,reply,eff
 export function context(s){
  const bout=scorecard(s),all=currentRounds(s),e=card(s)
  const name=opponent(opponentId(s)).name
- const result=preview(s)
+ const result=preview(s),ko=ending(s)&&all.at(-1)?.reason==='knockout'
  return {flags:s.flags,t:s.trust,w:n=>win(s,n),e,cash:s.cash,all,bout,
    n:e.n,session:s,prev:n=>s.history[n-1],previous:s.history.at(-1),last:all.at(-1),enemy:name,
-   score:result.us+' to '+result.them,won:result.result==='win',draw:result.result==='draw',
+   ko,score:ko?'Knockout':result.us+' to '+result.them,won:result.result==='win',draw:result.result==='draw',
    night:result,card:finalCard(s),up:bout.us>bout.them,behind:bout.us<bout.them,
    next:roundSpec(s),marks:s.milestones.length,chapter:n=>nights[n-1]}
 }

@@ -96,7 +96,7 @@ for(const type of ['block','dodge']){
 }
 test('missing clocks cannot fabricate a capture time and resize clears stored windows',()=>{
  const {game,h,first}=opening()
- for(const invalid of [null,undefined,NaN,Infinity,3600,4101]){
+ for(const invalid of [null,undefined,NaN,Infinity,3490,4101]){
   h.sample(7,invalid,4100,first)
   assert.equal(h.resolve(7,first).counter,undefined)
  }

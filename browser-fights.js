@@ -1,9 +1,12 @@
 // IndexedDB is scoped to this browser profile and origin. Opening the game
 // alone does not create a database or request any storage permissions.
-import {visitPages, eventPages, jsonWriter} from './tracking-pages.js?v=48'
-import {shareRemote, fullJournal} from './remote-journal.js?v=48'
-import {TrackingRescue} from './tracking-rescue.js?v=48'
-import {sessionOf, videoBytes, videoPlan, unchanged} from './recording-plan.js?v=48'
+import {eventPages, jsonWriter} from './tracking-pages.js?v=60'
+import {shareRemote, fullJournal} from './remote-journal.js?v=60'
+import {TrackingRescue} from './tracking-rescue.js?v=60'
+import {openPage} from './page-pack.js?v=60'
+import {packPage} from './page-packer.js?v=60'
+import {listNote, patiently} from './storage-note.js?v=60'
+import {sessionOf, videoBytes, videoPlan, unchanged} from './recording-plan.js?v=60'
 export {videoBytes}
 export const rescues = new TrackingRescue()
 const stores = ['rounds', 'pages', 'clips', 'segments']
@@ -113,22 +116,34 @@ const busy = id => roundClips(id).some(c => c.status === 'REC' || c.status === '
 
 // Keep the existing Fight JSON layout for offline detector replay. Construct
 // large arrays in small pieces so long rounds never need one giant JSON string.
-function trackingBlob(meta, pages, videos) {
+async function trackingBlob(meta, pages, videos) {
   const writer = jsonWriter(meta, videos, fullJournal)
-  for (const page of pages) writer.add(page)
+  for await (const page of pages) writer.add(await openPage(page))
   return writer.finish()
+}
+async function* storedPages(id) {
+  const keys = await transact(['pages'], 'readonly', pages => {
+    const found = pages.getAllKeys(range(id))
+    return () => found.result
+  })
+  for (const key of keys) {
+    const page = await transact(['pages'], 'readonly', pages => {
+      const row = pages.get(key)
+      return () => row.result
+    })
+    if (!page) throw Error('Round changed')
+    yield page
+  }
 }
 export function loadEvents(id) {
   return transact(['pages'], 'readonly', pages=>eventPages(pages,range(id)))
 }
 export async function trackingSaved(round) {
   const {clips,...meta}=round
-  const writer = jsonWriter(meta, clips, fullJournal)
-  await transact(['pages'], 'readonly', pages=>{ visitPages(pages,range(meta.id),writer.add) })
-  return writer.finish()
+  return trackingBlob(meta, storedPages(meta.id), clips)
 }
-function exportJSON(meta, pages, videos) {
-  try { return download(trackingBlob(meta, pages, videos), basename(meta) + '.json') }
+async function exportJSON(meta, pages, videos) {
+  try { return download(await trackingBlob(meta, pages, videos), basename(meta) + '.json') }
   catch { return false }
 }
 
@@ -207,17 +222,18 @@ export class FightLog {
       if (save.deleted) return
       if (!save.failed) {
         try {
-          try { await checkpoint(meta, part, page) }
+          const stored = pages[part] = await packPage(page)
+          try { await checkpoint(meta, part, stored) }
           catch (e) {
             // Retry one interrupted write. An aborted transaction has
             // committed neither the metadata nor the page.
             if (!['QuotaExceededError','UnknownError','AbortError'].includes(e?.name)) throw e
-            await checkpoint(meta, part, page)
+            await checkpoint(meta, part, stored)
           }
           if (meta.finishedAt) save.done = true
-        } catch {
+        } catch (e) {
           save.failed = true
-          try { this.onFailure?.(meta.id) } catch {}
+          try { this.onFailure?.(meta.id, e) } catch {}
         }
       }
       if (save.failed && meta.finishedAt) {
@@ -257,7 +273,7 @@ export class FightLog {
     return (this.save.done ? 'Tracking saved' : 'Saving tracking') + ' · ' + video
   }
 
-  download() {
+  async download() {
     if (!this.meta || this.save.deleted) return false
     const videos = roundClips(this.meta.id).map(c => c.meta).filter(Boolean)
     return exportJSON(this.meta, this.active ? [...this.pages, this.page] : this.pages, videos)
@@ -284,13 +300,10 @@ export async function listRounds() {
 }
 
 export async function loadPages(id) {
-  const pages = await transact(['pages'], 'readonly', store => {
-    const req = store.getAll(range(id))
-    return () => req.result
-  })
-  for (const page of pages) if (page.remote) {
-    page.journal = fullJournal(page)
-    delete page.remote
+  const pages = []
+  for await (const page of storedPages(id)) {
+    const {remote, ...rest} = await openPage(page)
+    pages.push({...rest, journal: fullJournal({...rest, remote})})
   }
   return pages
 }
@@ -390,7 +403,7 @@ export async function spaceLeft() {
 export async function archiveRows(rows, video, check, progress) {
   const key = rows.length && sessionOf(rows[0])
   if (!key || !rows.every(r => sessionOf(r) === key)) throw Error('Choose one session')
-  const {sessionZip} = await import('./browser-archive.js')
+  const {sessionZip} = await import('./browser-archive.js?v=60')
   const tracking = async round => {
     const blob = await trackingSaved(round)
     if (!blob) throw Error('Tracking unavailable')
@@ -578,13 +591,14 @@ export function setupRecordings() {
     const perf = summary?.performance
     if (summary?.thrown != null) {
       const data = [summary.thrown + ' thrown', summary.landed + ' landed']
+      if (summary.kicks?.thrown) data.push(summary.kicks.thrown + ' kicks')
       if (summary.bracedHits) data.push(summary.bracedHits + ' braced')
       if (perf?.shotTiming?.timed) data.push(perf.shotTiming.timed + ' timed', '~' + Math.round(perf.shotTiming.medianOutMs / 10) * 10 + ' ms extension')
       if (perf?.trackedFps) data.push(perf.trackedFps + ' tracked fps')
       if (perf?.medianCaptureToDrawMs != null) data.push('~' + Math.round(perf.medianCaptureToDrawMs) + ' ms to draw')
       row.append(element('small', data.join(' · ')))
     }
-    if (!round.videoOnly && (summary?.thrown || !round.finishedAt)) {
+    if (!round.videoOnly && (summary?.thrown || summary?.kicks?.thrown || !round.finishedAt)) {
       const pane = element('div', null, 'punchPane')
       pane.hidden = true
       let built = false
@@ -597,7 +611,7 @@ export function setupRecordings() {
         toggle.disabled = true
         pane.textContent = 'Reading punches…'
         try {
-          const [{shotsIn,mountReview}, pages] = await Promise.all([import('./review-round.js?v=50'), loadEvents(round.id)])
+          const [{shotsIn,mountReview}, pages] = await Promise.all([import('./review-round.js?v=60'), loadEvents(round.id)])
           if (token !== revision) { pane.hidden = true; toggle.textContent = 'Review punches'; return }
           mountReview(pane, shotsIn(pages), round, (i,t,player) => videoAction(round,round.clips[i],i,player,true,t), player => {
             if (panelPlaying === player) { reset(); status.textContent = '' }
@@ -665,7 +679,7 @@ export function setupRecordings() {
         check()
         const stamp = rows.at(-1).startedAt.slice(0,10)
         download(blob,'Southpaw-'+stamp+'-session-'+rows[0].settings.session+(video?'-camera':'-tracking')+'.zip')
-        status.textContent = 'ZIP prepared  ·  '+size(blob)+'. Check your downloads. Kept the originals here.'
+        status.textContent = 'ZIP prepared  ·  '+size(blob.size)+'. Check your downloads. Kept the originals here.'
       } catch (e) {
         if (token === revision) status.textContent = e instanceof RangeError ? 'Session too large. Try tracking only or download individual rounds.' : 'Could not make this ZIP. Download individual rounds below.'
       } finally {
@@ -740,7 +754,9 @@ export function setupRecordings() {
     showRescues()
     status.textContent = 'Checking this browser…'
     try {
-      const rounds = await listRounds()
+      const rounds = await patiently(listRounds(), () => {
+        if (token === revision) status.textContent = listNote('slow')
+      })
       if (token !== revision) return
       const selected = review && latest?.meta.id
       if (current && !rounds.some(r => sessionOf(r) === current)) current = ''
@@ -771,8 +787,8 @@ export function setupRecordings() {
           space.textContent += (space.textContent ? ' · ' : '') + size(usage) + ' of ' + size(quota) + ' used across this site (estimate)'
         }
       } catch {}
-    } catch {
-      if (token === revision) status.textContent = 'Browser storage is unavailable. Check your site settings.'
+    } catch (e) {
+      if (token === revision) status.textContent = listNote(e)
     }
   }
   function open(review, current) {

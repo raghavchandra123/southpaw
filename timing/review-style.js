@@ -1,3 +1,4 @@
+import {least} from '../body-scale.js?v=60'
 // Three arm trajectories for comparison only. The original event style
 // still determines feedback, collision, damage, stamina and recovery.
 // Fit on public benchmark 1, including its internal split, after removing
@@ -33,7 +34,7 @@ const max=(p,k)=>Math.max(...p.map(x=>x[k]))
 const min=(p,k)=>Math.min(...p.map(x=>x[k]))
 function inputs(trail,i,onset,shot){
  const sign=i?-1:1
- const path=trail.filter(r=>r.t>=onset-280&&r.arms[i]?.vis>=.26&&r.w>.04)
+ const path=trail.filter(r=>r.t>=onset-280&&r.arms[i]?.vis>=.26&&r.w>least(.04,r))
  if(path.length<2||path.at(-1).t<onset)return
  const w=path.map(r=>r.w).sort((a,b)=>a-b)[Math.floor((path.length-1)*.75)]
  const p=path.map(r=>{

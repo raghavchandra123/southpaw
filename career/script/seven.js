@@ -1,5 +1,5 @@
-import {page as p,ask as q,pick as o} from './page.js?v=50'
-import {outcomeO,sourceCount} from './threads.js'
+import {page as p,ask as q,pick as o} from './page.js?v=60'
+import {outcomeO,sourceCount} from './threads.js?v=60'
 
 export const seven=[
 ({flags:g,t,prev,won})=>{

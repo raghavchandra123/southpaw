@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {PoseEngine} from '../pose-engine.js'
+import * as playerSearch from '../player-search.js'
 
 function image() {
   return {closed:0,close(){this.closed++}}
@@ -91,6 +92,118 @@ test('startup keeps the latest frame and stale timestamps cannot evict it',async
   await starting
   assert.equal(w.frames[0].image,b)
   w.result()
+  engine.close()
+})
+
+test('a short network burst is tracked in order when a queue is allowed',async t=>{
+  let at=1000
+  t.mock.method(performance,'now',()=>at)
+  const {engine,workers,results}=mock({waiting:3})
+  const starting=engine.start(),w=workers[0]
+  w.ready()
+  await starting
+  const images=Array.from({length:4},image)
+  images.forEach((x,i)=>assert(engine.submit(x,{mediaMs:i*41})))
+  assert.equal(engine.dropped,0)
+  for(let i=0;i<4;i++){at+=11;w.result(i)}
+  assert.deepEqual(w.frames.map(f=>f.mediaMs),[0,41,82,123])
+  assert.deepEqual(results.map(r=>r.meta.mediaMs),[0,41,82,123])
+  assert(images.every(x=>x.closed===1))
+  assert.equal(results[3].queueMs,33)
+  engine.close()
+})
+
+test('the frames held by half a second of dead Wi-Fi are all tracked, even by a worker having a slow spell',async t=>{
+  let at=0
+  t.mock.method(performance,'now',()=>at)
+  for(const work of [8,14,18]){
+    at=0
+    const {engine,workers,results}=mock({waiting:12})
+    const starting=engine.start(),w=workers[0]
+    w.ready()
+    await starting
+    const arrivals=Array.from({length:60},(_,k)=>{const live=k*1000/24;return live>1000&&live<1480?1480:live})
+    let sent=0,end=null,done=0
+    for(at=0;at<3000;at++){
+      if(end!==null&&end<=at){end=null;w.result(done++)}
+      while(arrivals[sent]<=at){engine.submit(image(),{mediaMs:1+sent*1000/24});sent++}
+      if(engine.running&&end===null)end=at+work
+    }
+    assert.equal(engine.dropped,0,work+' ms worker')
+    assert.equal(results.length,60)
+    assert(Math.max(...results.map(r=>r.queueMs))<12*work)
+    engine.close()
+  }
+})
+
+test('a full queue thins out evenly before the oldest frame goes, and the newest always stays',async()=>{
+  const {engine,workers}=mock({waiting:3})
+  const starting=engine.start(),w=workers[0]
+  w.ready()
+  await starting
+  const images=Array.from({length:9},image)
+  images.forEach((x,i)=>engine.submit(x,{mediaMs:i*41}))
+  assert.equal(engine.dropped,5)
+  for(let i=0;i<4;i++)w.result(i)
+  assert.deepEqual(w.frames.map(f=>f.mediaMs),[0,164,246,328])
+  engine.close()
+  assert(images.every(x=>x.closed===1))
+})
+
+// Pictures at `fps` through a link that is dead for `hole` ms, into a worker that needs `work` ms for each.
+async function afterHole(t,{fps,hole,work}) {
+  let at=0
+  t.mock.method(performance,'now',()=>at)
+  const {engine,workers,results}=mock({waiting:12})
+  const starting=engine.start(),w=workers[0],images=[],late=[]
+  w.ready()
+  await starting
+  const due=k=>{const live=k*1000/fps;return live>1000&&live<1000+hole?1000+hole:live}
+  let sent=0,end=null,done=0
+  for(;at<3000;at++){
+    if(end!==null&&end<=at){end=null;w.result(done++);late.push({at,ms:at-results.at(-1).meta.mediaMs})}
+    while(due(sent)<=at){const x=image();images.push(x);engine.submit(x,{mediaMs:1+sent*1000/fps});sent++}
+    if(engine.running&&end===null)end=at+work
+  }
+  const media=results.map(r=>r.meta.mediaMs)
+  engine.close()
+  assert(images.every(x=>x.closed===1))
+  assert.deepEqual(media,media.slice().sort((a,b)=>a-b))
+  return {dropped:engine.dropped,gap:Math.max(...media.slice(1).map((m,i)=>m-media[i])),fresh:late.find(r=>r.at>1000+hole&&r.ms<work+20).at-1000-hole}
+}
+test('at 60 a second no punch falls into a hole after dead Wi-Fi, and the queue empties fast',async t=>{
+  for(const [hole,back,widest=34] of [[75,60],[200,130],[300,190],[450,290,67]])for(const work of [9,11]){
+    const {gap,fresh}=await afterHole(t,{fps:60,hole,work})
+    assert(gap<widest,hole+' ms: a hole of '+gap);assert(fresh<=back,hole+' ms: fresh after '+fresh)
+  }
+})
+test('at 24 a second nothing is left out until the queue is full',async t=>{
+  for(const hole of [75,300,450])assert.equal((await afterHole(t,{fps:24,hole,work:11})).dropped,0)
+  const {gap}=await afterHole(t,{fps:24,hole:900,work:11})
+  assert(gap<84,'a hole of '+gap)
+})
+
+test('a worker that cannot keep up goes back to the latest frame only',async t=>{
+  let at=1000
+  t.mock.method(performance,'now',()=>at)
+  const {engine,workers,results}=mock({waiting:3})
+  const starting=engine.start(),w=workers[0]
+  w.ready()
+  await starting
+  // 60 ms of work for a frame every 40 ms.
+  let done=0
+  for(let step=0;step<=2400;step+=20){
+    at=1000+step
+    if(step%60===0&&step)w.result(done++)
+    if(step%40===0)engine.submit(image(),{mediaMs:step})
+  }
+  const waits=results.slice(8).map(r=>r.queueMs)
+  assert(Math.max(...waits)<=60,'waited '+Math.max(...waits)+' ms')
+  // Once it has been idle again a burst is welcome.
+  while(engine.running){at+=5;w.result(done++)}
+  const before=engine.dropped
+  for(const k of [1,2,3,4])engine.submit(image(),{mediaMs:3000+k})
+  assert.equal(engine.dropped,before)
   engine.close()
 })
 
@@ -198,11 +311,25 @@ test('a failed transfer releases the image still owned by the sender',async()=>{
   assert.equal(engine.closed,true)
 })
 
-test('classic worker uses local assets and a VIDEO task, rounds coordinates, and closes all inputs',async()=>{
+// Nose to ankle fills `tall` of the picture, standing at x.
+function standing(x,y,tall,aspect) {
+  const p=Array.from({length:33},()=>[0,-.45])
+  for(const [i,dx,dy] of [[11,.09,-.33],[12,-.09,-.33],[13,.13,-.2],[14,-.13,-.2],[15,.06,-.36],[16,-.06,-.36],
+    [23,.05,0],[24,-.05,0],[25,.06,.28],[26,-.06,.28],[27,.07,.55],[28,-.07,.55]])p[i]=[dx,dy]
+  return p.map(([dx,dy])=>({x:x+dx*tall/aspect,y:y+dy*tall,z:0,visibility:.97}))
+}
+function workerHarness(vision,Canvas) {
   const code=readFileSync(new URL('../pose-worker.js',import.meta.url),'utf8')
-    .replace("import('./vendor/vision_bundle.js')",'Promise.resolve(vision)')
-  const results=[],calls=[],ready=Promise.withResolvers()
+    .replace(/import\('\.\/vendor\/vision_bundle\.js(\?v=\w+)?'\)/,'Promise.resolve(vision)')
+    .replace(/import\('\.\/player-search\.js(\?v=\w+)?'\)/,'Promise.resolve(playerSearch)')
+  const results=[],ready=Promise.withResolvers()
   const self={location:{href:'https://test.invalid/southpaw/pose-worker.js'},postMessage(m){results.push(m);if(m.type==='ready')ready.resolve();if(m.type==='error')ready.reject(new Error(m.message))}}
+  runInNewContext(code,{URL,self,vision,playerSearch,performance,OffscreenCanvas:Canvas})
+  return {self,results,ready:ready.promise}
+}
+
+test('classic worker uses local assets and a VIDEO task, rounds coordinates, and closes all inputs',async()=>{
+  const calls=[]
   const vision={
     FilesetResolver:{forVisionTasks:async p=>p},
     PoseLandmarker:{async createFromOptions(wasm,opts){
@@ -215,26 +342,115 @@ test('classic worker uses local assets and a VIDEO task, rounds coordinates, and
       return {detectForVideo(frame,at){
         calls.push(at)
         if(at===30)throw Error('bad image')
-        const marks=[[{x:.888888,y:.222222,z:-.45678}]]
-        return at===20?{landmarks:[],worldLandmarks:[]}:{landmarks:marks,worldLandmarks:marks}
+        if(at===20)return {landmarks:[],worldLandmarks:[]}
+        const marks=standing(.5,.45,.5,9/16)
+        marks[1]={x:.888888,y:.222222,z:-.45678}
+        return {landmarks:[marks],worldLandmarks:[marks]}
       }}
     }}
   }
-  runInNewContext(code,{URL,self,vision,performance,OffscreenCanvas:class{addEventListener(){}}})
+  const {self,results,ready}=workerHarness(vision,class{addEventListener(){}})
   self.onmessage({data:{type:'init',delegate:'GPU'}})
-  await ready.promise
+  await ready
   for(const t of [10,20,30]){
-    const frame=image()
+    const frame={...image(),width:720,height:1280}
     self.onmessage({data:{type:'frame',image:frame,id:t,mediaMs:t}})
     assert.equal(frame.closed,1)
   }
   assert.deepEqual(calls,[10,20,30])
-  assert.deepEqual([...results[1].p[0]],[.8889,.2222,-.4568,1])
-  assert.deepEqual([...results[1].world[0]],[.8889,.2222,-.4568])
+  assert.deepEqual([...results[1].p[1]],[.8889,.2222,-.4568,1])
+  assert.deepEqual([...results[1].world[1]],[.8889,.2222,-.4568])
+  assert.equal(results[1].search,null)
   assert.equal(results[2].p,null)
   assert.equal(results[2].world,null)
+  assert.equal(results[2].search.state,'starting')
   assert.equal(results[3].type,'error')
   assert.equal(results[3].message,'bad image')
+})
+
+test('the worker loads a second still model only when nobody is found, and reports a distant player in whole-picture coordinates',async()=>{
+  const player=standing(.6,.5,.2,9/16),shown=(x,y,w,h)=>player.map(a=>({...a,x:(a.x*720-x)/w,y:(a.y*1280-y)/h}))
+  const made=[]
+  const answer=rect=>{
+    const l=shown(...rect),tall=l[27].y-l[0].y
+    return tall*rect[3]/Math.max(rect[2],rect[3])>.3&&l[23].x>0&&l[23].x<1&&l[23].y>0&&l[23].y<1?{landmarks:[l],worldLandmarks:[l]}:{landmarks:[],worldLandmarks:[]}
+  }
+  let following=false
+  const seen=frame=>frame.rect||[0,0,720,1280]
+  const vision={FilesetResolver:{forVisionTasks:async p=>p},PoseLandmarker:{async createFromOptions(wasm,opts){
+    made.push(opts.runningMode)
+    return {
+      detect:frame=>answer(seen(frame)),
+      detectForVideo(frame){
+        const r=following&&frame.rect!=='blank'?{landmarks:[shown(...seen(frame))],worldLandmarks:[player]}:answer(seen(frame))
+        following=!!r.landmarks[0]
+        return r
+      }
+    }
+  }}}
+  class Canvas{
+    constructor(w,h){this.width=w;this.height=h;this.rect='blank'}
+    addEventListener(){}
+    getContext(){const canvas=this;return {fillRect(){},drawImage(image,x,y,w){const k=w/image.width;canvas.rect=[-x/k,-y/k,canvas.width/k,canvas.height/k]}}}
+  }
+  const {self,results,ready}=workerHarness(vision,Canvas)
+  self.onmessage({data:{type:'init',delegate:'GPU'}})
+  await ready
+  const send=t=>self.onmessage({data:{type:'frame',id:t,mediaMs:t,image:{...image(),width:720,height:1280}}})
+  assert.deepEqual(made,['VIDEO'])
+  send(10)
+  await new Promise(r=>setTimeout(r))
+  assert.deepEqual(made,['VIDEO','IMAGE'])
+  for(let i=1;i<40;i++)send(10+i*42)
+  const got=results.filter(r=>r.type==='result'),first=got.findIndex(r=>r.p)
+  assert(first>0&&first<24,String(first))
+  assert(got.slice(0,first).every(r=>r.search.state))
+  for(const r of got.slice(first))for(const i of [0,11,16,28]){
+    assert(Math.abs(r.p[i][0]-player[i].x)<2e-4&&Math.abs(r.p[i][1]-player[i].y)<2e-4)
+    assert(r.p[i].every(v=>v===Math.round(v*1e4)/1e4))
+  }
+  assert.equal(got.at(-1).search,null)
+  assert.deepEqual(made,['VIDEO','IMAGE'])
+})
+
+test('a second model that cannot start leaves ordinary tracking running and says so in every searched frame',async()=>{
+  const vision={FilesetResolver:{forVisionTasks:async p=>p},PoseLandmarker:{async createFromOptions(wasm,opts){
+    if(opts.runningMode==='IMAGE')throw Error('no memory')
+    return {detectForVideo:(frame,at)=>at<100?{landmarks:[],worldLandmarks:[]}:{landmarks:[standing(.5,.45,.5,9/16)],worldLandmarks:[standing(.5,.45,.5,9/16)]}}
+  }}}
+  const {self,results,ready}=workerHarness(vision,class{addEventListener(){}})
+  self.onmessage({data:{type:'init',delegate:'GPU'}})
+  await ready
+  for(const t of [10,50,90,130]){
+    self.onmessage({data:{type:'frame',id:t,mediaMs:t,image:{...image(),width:720,height:1280}}})
+    await new Promise(r=>setTimeout(r))
+  }
+  const got=results.filter(r=>r.type==='result')
+  assert.deepEqual(got.map(r=>r.search?.state),['starting','off','off',undefined])
+  assert.equal(got[1].search.reason,'no memory')
+  assert(got[3].p)
+  assert(!results.some(r=>r.type==='error'))
+})
+
+test('a look that fails ends the search, not the tracking, and the reason is kept',async()=>{
+  let looks=0,closed=0
+  const vision={FilesetResolver:{forVisionTasks:async p=>p},PoseLandmarker:{async createFromOptions(wasm,opts){
+    if(opts.runningMode==='IMAGE')return {detect(){looks++;throw Error('graph stopped')},close(){closed++;throw Error('already gone')}}
+    return {detectForVideo:(frame,at)=>at<200?{landmarks:[],worldLandmarks:[]}:{landmarks:[standing(.5,.45,.5,9/16)],worldLandmarks:[standing(.5,.45,.5,9/16)]}}
+  }}}
+  const {self,results,ready}=workerHarness(vision,class{addEventListener(){} getContext(){return {fillRect(){},drawImage(){}}}})
+  self.onmessage({data:{type:'init',delegate:'GPU'}})
+  await ready
+  for(const t of [10,50,90,130,210]){
+    self.onmessage({data:{type:'frame',id:t,mediaMs:t,image:{...image(),width:720,height:1280}}})
+    await new Promise(r=>setTimeout(r))
+  }
+  assert(!results.some(r=>r.type==='error'))
+  const got=results.filter(r=>r.type==='result')
+  assert.deepEqual(got.map(r=>r.search?.state),['starting','off','off','off',undefined])
+  assert.equal(got[1].search.reason,'graph stopped')
+  assert.equal(got[4].p.length,33)
+  assert.equal(looks,1);assert.equal(closed,1)
 })
 
 // Exercise the actual model and WASM loader, with a local-only worker shim.

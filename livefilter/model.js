@@ -1,13 +1,15 @@
+import {sizeOf,least} from '../body-scale.js?v=60'
 // Streaming pose classifier. Features use only the current and older timestamps.
 const norm=(a,b)=>Math.hypot(a,b), valid=(x)=>x?.length>=3&&x.slice(0,3).every(Number.isFinite)
 const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
 const H=['left','right']
 const diff=(a,b)=>a.map((x,i)=>x-b[i])
-function row({p,world,t,aspect=1}){
+function row(f){
+ const {p,world,t,aspect=1}=f
  if(![0,11,12,13,14,15,16].every(i=>valid(p?.[i])))return null
  const xy=i=>[p[i][0],p[i][1]/aspect]
- const w=norm(...diff(xy(11),xy(12)))
+ const w=norm(...diff(xy(11),xy(12))),size=sizeOf(f)
  const nose=xy(0),arms=H.map((_,j)=>{
   const [s,e,h]=[11+j,13+j,15+j].map(xy),sign=j?-1:1
   const [a,b,c]=[11+j,13+j,15+j].map(i=>valid(world?.[i])?world[i]:[...xy(i),.7*p[i][2]])
@@ -19,7 +21,7 @@ function row({p,world,t,aspect=1}){
   const inside=(world?.[0]??a)
   const head=length2(point(7),point(8))+.0001
   const knee=point(25+j),hip=point(23+j)
-  const hrough=length2(s,hip)+.02
+  const hrough=length2(s,hip)+.02*size
   return {project: length2(s,e),forearm:length2(e,h),grip:length2(point(17+j),point(19+j))/grip,head,
    wr_to_nose:len(c,inside)/length,zf:(inside[2]-c[2])/length,ey3:(b[1]-a[1])/length,ez3:(a[2]-b[2])/length,
    ex3:sign*(b[0]-a[0])/length,length,hrough,knee:(knee[1]-hip[1])/hrough,
@@ -28,7 +30,7 @@ function row({p,world,t,aspect=1}){
    wx:sign*(c[0]-a[0])/length,wy:(c[1]-a[1])/length,sx:sign*(s[0]-nose[0]),sy:s[1]-nose[1],nx0:nose[0],ny0:nose[1],
    turn:(p[12-j][2]-p[11+j][2]),depth:(world?.[12-j]?.[2]-world?.[11+j]?.[2])/length||0}
  })
- return {t,w,arms}
+ return {t,w,size,arms}
 }
 function absolute(a,b,w){
  const rel=key=>a[key]-b[key]
@@ -58,7 +60,7 @@ export class Featurizer{
   h.push(z);while(h.length&&t-h[0].t>400)h.shift()
   this.widths.push(z);while(this.widths.length&&t-this.widths[0].t>1300)this.widths.shift()
   const widths=this.widths.map(a=>a.w).sort((a,b)=>a-b)
-  const w=Math.max(.065,widths[Math.floor(widths.length*.72)])
+  const w=this.width=Math.max(least(.065,z),widths[Math.floor(widths.length*.72)])
   if(h.length<3||t-h[0].t<120)return null
   const points=[90,180,280].map(offset=>h.reduce((a,b)=>Math.abs(t-a.t-offset)<Math.abs(t-b.t-offset)?a:b))
   return H.map((_,i)=>{

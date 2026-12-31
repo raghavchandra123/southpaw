@@ -1,3 +1,4 @@
+import {least} from './body-scale.js?v=60'
 // A straight from a lowered stance can point almost directly at the
 // lens. A small 2D wrist speed then understates a fast extension. Look
 // for the forearm shortening in the image while the elbow drives forward.
@@ -9,7 +10,7 @@ function forwardExtension(history,i,a,b){
  return history.some(row=>{
   const dt=z.t-row.t
   if(dt<70||dt>210)return false
-  const p=row.arms[i],o=row.arms[1-i],w=Math.max(.06,z.w,row.w)
+  const p=row.arms[i],o=row.arms[1-i],w=Math.max(least(.06,z),z.w,row.w)
   // Allow a vertical step with the face moving together with the
   // shoulders. Exclude a fold at the waist and two-handed reaches.
   return p.vis>.72&&p.ev>.7&&p.ny<.85*w&&p.v>.5*w&&
@@ -32,7 +33,7 @@ function tucked(history,i,a,b){
  return history.some(row=>{
   const dt=z.t-row.t
   if(dt<75||dt>195)return false
-  const p=row.arms[i],o=row.arms[1-i],w=Math.max(.06,z.w,row.w)
+  const p=row.arms[i],o=row.arms[1-i],w=Math.max(least(.06,z),z.w,row.w)
   return p.vis>.68&&p.ev>.66&&p.ny<.72*w&&p.v<.78*w&&p.ez3>.225&&
    Math.abs(z.w-row.w)<.055*w&&Math.abs(p.sy-h.sy)<.075*w&&
    h.y-p.y>.28*w&&h.reach-p.reach>Math.max(.35,.0027*dt)&&h.deep-p.deep>.19&&
@@ -55,7 +56,7 @@ export function lowStraight(history,i,a,b){
  const past=history.filter(r=>z.t-r.t>=150&&z.t-r.t<=320)
  const stable=past.length&&Math.abs(z.w-past.reduce((s,r)=>s+r.w,0)/past.length)<.035*z.w
  return history.some(row=>{
-  const dt=z.t-row.t,prev=row.arms[i],w=Math.max(.06,z.w,row.w)
+  const dt=z.t-row.t,prev=row.arms[i],w=Math.max(least(.06,z),z.w,row.w)
   if(!(dt>=60&&dt<=210&&prev.vis>.60&&prev.y<.36*w&&prev.ny<.88*w&&
    arm.y-prev.y>.5*w&&arm.reach-prev.reach>.28&&arm.deep-prev.deep>.16))return false
   if(a.x<=-.04&&a.x>=-.52&&a.xHead<=.48&&a.q>=.12&&a.shift<=.075&&
@@ -72,8 +73,11 @@ export function lowStraight(history,i,a,b){
 // hand is retracting. Require that retraction and a quick, independent
 // opening of the punching arm from guard.
 export function lowFollow(history,i,a,b,gap){
- if(!history?.length||!(gap>=140&&gap<=400&&a.vis>.78&&a.ev>.76&&b.vis>.70&&b.ev>.70))return false
- if(!(a.q>.08&&a.reach>.90&&a.height>.46&&a.height<1.28&&a.shift<.28&&a.fore<.74&&a.v<.85&&a.xHead<.56&&
+ // Few pictures show a quick arm opening. Its speed already rules out a
+ // reach, so it may open over a longer stretch and later in the pair.
+ const quick=a.speed>6
+ if(!history?.length||!(gap>=140&&gap<=(quick?480:400)&&a.vis>.78&&a.ev>.76&&b.vis>.70&&b.ev>.70))return false
+ if(!(a.q>.08&&a.reach>(quick?.86:.90)&&a.height>.46&&a.height<1.28&&a.shift<.28&&a.fore<.74&&a.v<.85&&a.xHead<.56&&
   a.speed>3.6&&a.burst>.72&&a.zf>.35&&b.reach<.62&&b.height<.33))return false
  const z=history.at(-1),p=z.arms[i],o=z.arms[1-i]
  if(!(p.deep>.60&&p.ez3>.2))return false
@@ -81,10 +85,11 @@ export function lowFollow(history,i,a,b,gap){
  for(const r of history){
   const dt=z.t-r.t
   if(dt<55||dt>390)continue
-  const c=r.arms[i],d=r.arms[1-i],w=Math.max(.06,z.w,r.w)
+  const c=r.arms[i],d=r.arms[1-i],w=Math.max(least(.06,z),z.w,r.w)
   if(d.vis>.68&&d.ev>.68&&d.reach-o.reach>.32&&d.deep-o.deep>.16)recovered=true
-  if(dt>180||c.vis<.68||c.ev<.68)continue
-  if(c.y<.28*w&&p.y-c.y>.52*w&&p.reach-c.reach>Math.max(.40,.0032*dt)&&p.deep-c.deep>.20&&c.forearm-p.forearm>.1*w)opening=true
+  if(dt>(quick?240:180)||c.vis<.68||c.ev<.68)continue
+  const open=quick?Math.max(.34,.0021*dt):Math.max(.40,.0032*dt)
+  if(c.y<.28*w&&p.y-c.y>.52*w&&p.reach-c.reach>open&&p.deep-c.deep>.20&&c.forearm-p.forearm>.1*w)opening=true
  }
  return opening&&recovered
 }
@@ -99,7 +104,7 @@ function inclined(history,i,a,b){
  const z=history.at(-1),h=z.arms[i],other=z.arms[1-i]
  if(!(h.deep>.39&&h.ez3>.125&&h.y-h.v>.27*z.w))return false
  for(let j=history.length-2;j>=0;j--){
-  const r=history[j],dt=z.t-r.t,w=Math.max(.06,z.w,r.w)
+  const r=history[j],dt=z.t-r.t,w=Math.max(least(.06,z),z.w,r.w)
   if(dt>215)break
   if(dt<86)continue
   const p=r.arms[i],o=r.arms[1-i]
@@ -130,7 +135,7 @@ function compactLow(history,i,a,b){
  const z=history.at(-1),h=z.arms[i],other=z.arms[1-i]
  if(!(h.deep>.22&&h.ez3>.02&&h.y-h.v>.27*z.w))return false
  for(let j=history.length-2;j>=0;j--){
-  const r=history[j],dt=z.t-r.t,w=Math.max(.06,z.w,r.w)
+  const r=history[j],dt=z.t-r.t,w=Math.max(least(.06,z),z.w,r.w)
   if(dt>230)break
   if(dt<84)continue
   const p=r.arms[i],o=r.arms[1-i]

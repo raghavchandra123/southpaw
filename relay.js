@@ -115,7 +115,7 @@ export class VideoPeer {
    if(this.call!==c||c.delivered||e.track?.kind!=='video')return
    c.delivered=true
    minimizeDelay(e.receiver)
-   this.onTrack(e.track,c.info)
+   this.onTrack(e.track,c.info,e.receiver)
   }
   this.onState('connecting','')
   return this.call===c?c:null

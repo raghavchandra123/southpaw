@@ -1,4 +1,5 @@
-import {Spar} from './spar.js?v=50'
+import {Spar} from './spar.js?v=60'
+import {KickStep} from './kick-lesson.js?v=60'
 
 export const reasons={
  sequence:['Same combination','He’s stepping across your punch. Change the order or delay it.'],
@@ -8,7 +9,7 @@ export const reasons={
  sameHand:['Same hand repeatedly','Switch hands. Keep your waist in frame.'],
  expectsHead:['Rook expected a head shot','Your punch landed for less damage. Aim lower next.']
 }
-const drills=['Guard','Head','Braced','Change levels','Counter']
+const drills=['Guard','Head','Braced','Change levels','Counter'],KICK=drills.length
 const open=[false,false]
 const cap=n=>Math.max(0,Math.min(1,n))
 
@@ -21,7 +22,6 @@ function correction(e){
  const why=e.decision.weakReasons
  if(why.includes('lowVisibility'))return ['Tracking unclear','Step back so the camera can see both wrists.']
  if(why.includes('rushed'))return ['Too close together','Return to guard, then throw just one punch.']
- if(why.includes('tired'))return ['Out of stamina','Hands up. Give yourself a moment to recover.']
  if(e.limit==='push')return ['Both hands moved','Keep one fist by your cheek as you throw.']
  if(e.limit&&e.limit!=='reach')return ['Partial view','Face the camera and keep your hands in frame.']
  return ['Light contact','Start at your cheek. Extend one hand comfortably and bring it back.']
@@ -33,16 +33,19 @@ export class LiveLesson extends Spar{
  constructor(options={}){
   super({...options,seconds:180,level:'amateur'})
   this.passed=[];this.skipped=[];this.samples=[];this.guardNotes=[]
+  this.kick=this.kicks?new KickStep(this):null
+  this.drills=this.kick?[...drills,'Kick']:drills
   this.begin(0)
  }
  begin(index){
-  if(index>=drills.length){this.finish(this.skipped.length?'practice':'complete');return}
+  if(index>=this.drills.length){this.finish(this.skipped.length?'practice':'complete');return}
   this.samples=[];this.freeHand=null
   this.index=index;this.since=this.time;this.holding=null;this.returning=false
   this.success=null;this.note=null;this.nextAttack=this.time+2850
   this.resetOpponent()
-  this.emit('lesson',{stage:index+1,name:drills[index]})
+  this.emit('lesson',{stage:index+1,name:this.drills[index]})
  }
+ tire(){}
  resetOpponent(){
   this.change('stalk',this.end-this.time+1,open)
   this.counterUntil=0;this.fromDodge=false
@@ -53,7 +56,7 @@ export class LiveLesson extends Spar{
  skip(){
   if(this.done)return
   if(!this.success){
-   this.skipped.push(drills[this.index])
+   if(this.index!==KICK)this.skipped.push(drills[this.index])
    this.emit('lessonSkip',{stage:this.index+1})
   }
   this.begin(this.index+1)
@@ -101,7 +104,7 @@ export class LiveLesson extends Spar{
  }
  pass(title,hint,delay=1550){
   this.resetOpponent()
-  this.passed.push(drills[this.index])
+  this.passed.push(this.drills[this.index])
   this.success={title,hint,until:this.time+delay}
   this.emit('lessonPass',{stage:this.index+1,title,hint})
  }
@@ -111,8 +114,9 @@ export class LiveLesson extends Spar{
   if(this.done||this.success||e?.type!=='strike')return
   const shot=this.events[start]
   if(shot?.type!=='punch')return
+  if(shot.limb==='foot'){this.kicked(shot);return}
   this.holding=null
-  if(this.index===0||this.returning)return
+  if(this.index===0||this.returning||this.index===KICK)return
   if(shot.missed||shot.blocked||shot.weak){this.feedback(...correction(shot));return}
   if(shot.braced){
    if(this.index===2&&shot.braceReason==='expectsHead'){
@@ -138,6 +142,20 @@ export class LiveLesson extends Spar{
   if(shot.zone!=='head'){this.feedback('Landed on the '+shot.zone,'Aim at eye level for the head.');return}
   if(this.index===1){this.freeHand=this.lowHand(shot);this.returning=true;this.note=null;this.since=this.time}
  }
+ // Kicks belong to the last step. Before that they pass without a word, unless one is the counter.
+ kicked(shot){
+  if(this.index===4&&shot.counter)this.pass('Counter landed','You caught the opening after your defense.',1900)
+  if(this.index===KICK){this.kick.landed++;this.kickOver()}
+ }
+ kickOver(){
+  if(!this.kick.over())return
+  if(this.kick.landed)this.pass('Good','',1200)
+  else this.begin(this.index+1)
+ }
+ readDefense(pose){
+  this.kick?.see(pose)
+  super.readDefense(pose)
+ }
  transition(){
   if(this.done)return
   // No KO or attrition during practice. Never feed these stats to best scores.
@@ -158,6 +176,7 @@ export class LiveLesson extends Spar{
    }
    return
   }
+  if(this.index===KICK){this.kickOver();return}
   if(this.index!==4)return
   if(this.phase==='windup'){
    if(this.time<this.until)return
@@ -183,7 +202,7 @@ export class LiveLesson extends Spar{
  }
  get holdDuration(){return this.returning?260:650}
  view(){
-  const base={stage:this.index+1,total:drills.length,name:drills[this.index],progress:0,tone:'ready'}
+  const base={stage:this.index+1,total:this.drills.length,name:this.drills[this.index],progress:0,tone:'ready'}
   if(this.success)return {...base,...this.success,progress:1,tone:'good'}
   if(this.index===0||this.returning){
    const both=this.guard.every(Boolean)
@@ -192,6 +211,7 @@ export class LiveLesson extends Spar{
    return {...base,title,hint:both?'Keep both hand indicators green.':this.time-this.since>6000?'Face the camera. Keep both wrists visible beside your face.':'Bring both fists up until L and R turn green.',
     progress:this.holding==null?0:cap((this.time-this.holding)/this.holdDuration)}
   }
+  if(this.index===KICK)return {...base,...this.kick.view}
   if(this.index===4){
    if(this.bonus)return {...base,title:'Counter now',hint:(this.fromDodge?'Dodge':'Block')+' worked. Land one punch anywhere.',tone:'good',target:'head',progress:cap((this.counterUntil-this.time)/(this.fromDodge?1160:840))}
    if(this.phase==='windup')return {...base,title:this.progress>.51?'Block or slip now':'Hands up',hint:'Hold your guard or move your head sideways as the punch arrives.',tone:'warn',progress:this.progress}
@@ -206,9 +226,9 @@ export class LiveLesson extends Spar{
   return {...base,title,hint:idle?'No new punch seen. Start at your cheek and keep the full arm in frame.':hint,target,tone:this.index===2?'warn':'ready'}
  }
  finish(reason){
-  super.finish(reason==='bell'?'practice':reason)
+  super.finish(reason!=='bell'?reason:this.index===KICK&&!this.skipped.length?'complete':'practice')
  }
  summary(){
-  return {...super.summary(),lesson:{passed:[...this.passed],skipped:[...this.skipped],total:drills.length,guardNotes:[...this.guardNotes]}}
+  return {...super.summary(),lesson:{passed:[...this.passed],skipped:[...this.skipped],total:drills.length+ +this.passed.includes('Kick'),guardNotes:[...this.guardNotes]}}
  }
 }

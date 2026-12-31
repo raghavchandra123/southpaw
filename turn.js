@@ -1,13 +1,15 @@
+import {sizeOf} from './body-scale.js?v=60'
 // Recover scale only when a visible torso has rotated in depth. Keep
 // the projected arm, shoulder and wrist coordinates unchanged.
-export function turnWidth({p,world,aspect=1}){
+export function turnWidth(f){
+ const {p,world,aspect=1}=f
  if(!(aspect>0&&aspect<6)||![0,11,12,23,24].every(i=>p?.[i]?.[3]>.72&&p[i].slice(0,2).every(Number.isFinite)))return
  if(![11,12].every(i=>world?.[i]?.slice(0,3).every(Number.isFinite)))return
  const [dx,dy,dz]=world[11].slice(0,3).map((x,j)=>x-world[12][j])
  if(!(Math.abs(dz)>.78*Math.hypot(dx,dy,dz)))return
  const span=j=>(p[23][j]+p[24][j]-p[11][j]-p[12][j])*.5
  const height=span(1)/aspect
- if(height<.075||height>.60||Math.abs(span(0))>.65*height)return
+ if(height<.075*sizeOf(f)||height>.60||Math.abs(span(0))>.65*height)return
  return .65*height
 }
 
